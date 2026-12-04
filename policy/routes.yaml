@@ -1,0 +1,151 @@
+# Routes: one entry per entitlement a worker may spend.
+#
+# Four facts stay separate (docs/architecture.md, "Routing"):
+#   harness      what runs the model: claude-native, pi, opencode-native, or acp:<name> for Vibe
+#   entitlement  whose account or allowance pays
+#   pricing      subscription | metered | free | included
+#   path         native: the client's own account sign-in, never an API key
+#                gateway: the estate's model gateway; the model prefix selects the account
+# Where a job runs (desktop, laptop, managed sandbox) is placement's, never a route's.
+#
+# Subscriptions run only on their own client, because that is what the subsidised access covers:
+# both Vibe plans on Vibe, OpenCode Zen and OpenCode Go on OpenCode, Claude on Claude Code.
+# Free models from the general free pool run on the harness that suits them, normally Pi.
+#
+# `status` gates the default catalog: only `enabled` routes are registered. A route is enabled
+# once its smoke test and quota evidence are recorded in docs/verification.md.
+
+# Where each path's traffic goes. A worker's sandbox egress is derived from these.
+endpoints:
+  gateway: https://litellm.jorisjonkers.dev/v1
+  opencode: https://opencode.ai
+  claude: https://api.anthropic.com
+  mistral: https://api.mistral.ai
+
+# Each host holds one gateway credential under this secret-store name, reaching exactly the
+# gateway routes below and nothing that bills beyond them. The gateway enforces each account's
+# cap, so separate credentials per route add secrets without adding a limit.
+gateway_credential: OMNIGENT_GATEWAY_KEY
+
+routes:
+  - id: claude-personal
+    description: The coordinator. Claude Code with the personal profile, on its own account sign-in.
+    harness: claude-native
+    entitlement: claude-personal
+    pricing: subscription
+    path: native
+    # agent-kit's launcher: CLAUDE_CONFIG_DIR=~/.claude-personal plus the profile's settings overlay.
+    # A service resolves no shell alias, so a host names it by absolute path.
+    native: { endpoint: claude, launcher: claude-personal }
+    data_scope: any
+    status: unverified
+    legacy: { harness: claude, selection: "interactive claude-personal; model-gateway client claude-personal" }
+
+  - id: vibe
+    description: The two Vibe plans (personal and Study), balanced and failed over by the gateway.
+    harness: acp:vibe
+    entitlement: vibe
+    pricing: subscription
+    path: native
+    # Vibe itself, over ACP, on the gateway provider agent-kit writes into the Vibe home
+    # (`litellm-vibe-cli`, on agent-kit's existing Vibe credential). The gateway spreads `vibe/<id>`
+    # over both plan accounts and moves to the other when one is spent, so the fleet names one route.
+    native: { endpoint: gateway, launcher: vibe-acp }
+    models:
+      - litellm-vibe-cli/mistral-vibe-cli-with-tools
+      - litellm-vibe-cli/mistral-medium
+      - litellm-vibe-cli/codestral
+      - litellm-vibe-cli/glm-5.3-flash
+      - litellm-vibe-cli/deepseek-v4.1-flash
+    default_model: litellm-vibe-cli/mistral-vibe-cli-with-tools
+    data_scope: any
+    status: unverified
+    legacy: { harness: vibe, selection: "model-gateway step vibe-plan (accounts vibe-study, then vibe)" }
+
+  - id: vibe-api
+    description: The two Mistral API allowances (personal and Study), metered, balanced and failed over by the gateway.
+    harness: pi
+    entitlement: vibe-api
+    pricing: metered
+    path: gateway
+    gateway: { model_prefix: vibe-api/ }
+    models: [mistral-medium, codestral, glm-5.3-flash, deepseek-v4.1-flash, mistral-large-4, magistral-medium]
+    default_model: mistral-medium
+    data_scope: any
+    status: unverified
+    legacy: { harness: opencode, selection: "model-gateway step vibe-api (accounts vibe-study-api, then vibe-api)" }
+
+  - id: free
+    description: The general free pool (Groq, Cloudflare, Z.ai, AI Studio, OpenRouter free and others).
+    harness: pi
+    entitlement: free
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: free/ }
+    models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
+    default_model: glm-5.3-flash
+    # Free providers may keep prompts.
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "model-gateway step free-proxy" }
+
+  - id: opencode-zen
+    description: OpenCode Zen's free models, on OpenCode itself; Zen serves them to no other client.
+    harness: opencode-native
+    entitlement: opencode-zen
+    pricing: free
+    path: native
+    native: { endpoint: opencode, provider: opencode }
+    # Only ids OpenCode labels `-free` (`opencode models`, 2026-12-04). Zen bills its other models,
+    # so the bundle pins the model and no other id is listed.
+    models: [deepseek-v4.1-flash-free, mimo-v2.6-flash-free, hy4-flash-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free, flint-40b-free]
+    default_model: deepseek-v4.1-flash-free
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "model-gateway step free-zen" }
+
+  - id: opencode-go
+    description: The OpenCode Go subscription's included models, on OpenCode's own sign-in.
+    harness: opencode-native
+    entitlement: opencode-go
+    pricing: subscription
+    path: native
+    native: { endpoint: opencode, provider: opencode-go }
+    models: [glm-5.3-flash, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3.1-flash, gpt-6-luna, hy3]
+    default_model: glm-5.3-flash
+    data_scope: any
+    status: unverified
+    legacy: { harness: opencode, selection: "model-gateway step go, through the gateway's opencode key" }
+
+  - id: opencode-go-free
+    description: OpenCode Go offerings that may not count against the subscription; each one unclassified until verified.
+    harness: opencode-native
+    entitlement: opencode-go
+    pricing: included
+    path: native
+    native: { endpoint: opencode, provider: opencode-go }
+    # Candidates from `opencode models` (2026-12-04). `-free` and `-contributor` are names, not
+    # billing evidence: each needs a run whose Go usage meter does not move before it is listed.
+    candidates:
+      - { id: iceman-contributor-free, claim: free }
+      - { id: muse-spark-1.3-contributor, claim: unknown }
+      - { id: muse-spark-1.2-contributor, claim: unknown }
+      - { id: beam-contributor, claim: unknown }
+    models: []
+    data_scope: public
+    status: disabled
+    legacy: { harness: opencode, selection: "none" }
+
+  - id: local
+    description: The cluster's private model server; free and private.
+    harness: pi
+    entitlement: local
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: local/ }
+    models: ["qwen3:8b"]
+    default_model: "qwen3:8b"
+    data_scope: any
+    # The desktop's GPU server is gone (nix-config, 2026-11-16); only the CPU fallback answers.
+    status: disabled
+    legacy: { harness: opencode, selection: "model-gateway step local" }

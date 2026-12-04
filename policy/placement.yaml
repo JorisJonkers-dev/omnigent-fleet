@@ -1,0 +1,38 @@
+# Placement: which kind of host a job goes to, and what happens when it cannot go there.
+#
+# Omnigent places explicitly: a session is created on one host (`host_id`, an absolute workspace
+# path on that host) or in a managed sandbox. It does not schedule by capacity and does not move a
+# running session. These rules are the whole scheduler, applied by `omnifleet plan` and
+# `omnifleet dispatch` before the session is created.
+#
+# Host roles are logical. The machine inventory (inventory.yaml, kept in the private repository
+# JorisJonkers-dev/omnigent-fleet-private) maps each role to a real host, its Omnigent host id, its
+# workspace root and its slot count.
+
+job_kinds:
+  # Builds, integration tests, long implementation.
+  heavy:
+    prefer: [desktop]
+    fallback: [managed]
+  # Reviews, scouting, short fixes.
+  short:
+    prefer: [laptop, desktop]
+    fallback: [managed]
+  # Work that needs nothing from a workstation: a public repository, a portable toolchain.
+  portable:
+    prefer: [managed]
+    fallback: [desktop, laptop]
+
+rules:
+  # A host counts as available only while Omnigent reports it online and the inventory's slot
+  # count is not used up by sessions this tool started there and has not seen finish.
+  - id: fallback_is_explicit
+    rule: "every fallback is printed with its reason, and `--no-fallback` refuses instead"
+  - id: managed_needs_admission
+    rule: "the `managed` role is unavailable until managed sandboxes are admitted (docs/architecture.md)"
+  - id: lost_connection_is_not_stopped
+    rule: "a session whose host went offline keeps its slot until its status says it ended or an operator releases it"
+  - id: restart_is_fresh
+    rule: "a restarted job gets a new worktree; a previous patch is reused only after `git merge-base --is-ancestor <base> HEAD` holds on the new checkout"
+  - id: private_data_never_free
+    rule: "a job on a private repository never gets a profile whose routes are `data_scope: public`"
