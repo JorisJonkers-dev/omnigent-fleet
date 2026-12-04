@@ -1,0 +1,45 @@
+# The daily catalog check: a model the policy names that has left models.dev, or a role that
+# resolves to nothing, fails here before a worker is sent to it.
+name: Catalog
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    name: Catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: true
+
+      - name: Download the models.dev catalog
+        run: curl -fsS https://models.dev/api.json -o models.dev.json
+
+      - name: Check the model ids the policy names
+        run: go run ./cmd/omnifleet models --catalog models.dev.json
+
+      - name: Resolve every role for a public and a private repository
+        run: |
+          set -euo pipefail
+          for visibility in public private; do
+            for role in scout research implement; do
+              go run ./cmd/omnifleet resolve --role "$role" --visibility "$visibility" \
+                --writer-vendor none --catalog models.dev.json
+            done
+            # A critique must run on another vendor than the writer: the vendors of the implement
+            # chain's families (glm, mistral, deepseek) are the ones a review can be asked to avoid.
+            for writer in glm mistral deepseek; do
+              go run ./cmd/omnifleet resolve --role critique --visibility "$visibility" \
+                --writer-vendor "$writer" --catalog models.dev.json
+            done
+          done
