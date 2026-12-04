@@ -49,5 +49,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The GitHub Release is the artifact; add image publishing here when the service deploys.
-      - run: echo 'Released template-go at ${{ needs.release-please.outputs.tag_name }}'
+      # The tag release-please pushes with the App token starts publish.yml, which builds the
+      # image and publishes the Intent Fragment.
+      - run: echo 'Released omnigent-fleet at ${{ needs.release-please.outputs.tag_name }}'
