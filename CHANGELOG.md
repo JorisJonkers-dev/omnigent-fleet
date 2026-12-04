@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.2...v0.2.0) (2026-12-04)
+
+
+### Features
+
+* **hosts:** provision host keys through agent-kit setup, the package proxy for workers, and free rungs on Zen ([#9](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/9)) ([5cc14df](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/5cc14df859ea6abb9bd17b3793b70860d4251b1f))
+
 ## [0.1.2](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.1...v0.1.2) (2026-12-04)
 
 
