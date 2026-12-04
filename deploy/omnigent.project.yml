@@ -1,0 +1,96 @@
+# deploy-kit Project Intent for the Omnigent server: the control plane and web UI that agent
+# sessions, connected hosts (the desktop and the laptop) and later managed sandboxes register with.
+#
+# The image is this repository's: the upstream omnigent-server-kubernetes image, pinned by digest,
+# with an unprivileged user and the server config baked in (Dockerfile). Upstream's Kubernetes
+# manifests (deploy/kubernetes/base in omnigent-ai/omnigent at the pinned tag) are the reference for
+# every value below; docs/architecture.md maps each one.
+#
+# What is deliberately not here yet (docs/architecture.md, "Managed sandboxes"):
+#   - the sandbox-runner Jobs. Upstream launches one batch/v1 Job per managed session in a second
+#     namespace, with a namespaced Role over Jobs, Pods and Secrets there. deploy-kit models pods a
+#     Process creates as `spawns` in its own namespace and admits API access per Application in the
+#     Platform document. Both need an estate decision before the server holds any API access.
+#   - a sign-in Client. The cluster has no identity.jorisjonkers.dev Client kind yet, so Omnigent
+#     speaks OIDC to auth-api itself, the way grimoire and litellm do, from an anonymous edge.
+
+apiVersion: intent.jorisjonkers.dev/v1
+kind: Project
+schemaVersion: 1.0.0
+
+project: omnigent # the namespace derives: omnigent-system; the database: omnigent_db
+owner: joris
+
+applications:
+  - id: omnigent
+    description: Agent control plane and web UI that coding-agent sessions and connected worker hosts register with.
+    migration: self # the server runs its Alembic migrations before it listens
+
+    exposure:
+      - name: public
+        host: omnigent.jorisjonkers.dev
+        # Omnigent signs people in itself (OIDC against auth-api), and `omni host` and the runners
+        # hold long-lived WebSockets with their own tokens. Edge forward-auth would answer those with
+        # a login redirect, so the edge adds no sign-in.
+        audience: anonymous
+        contentPolicy: admin
+        # Cloudflare cuts idle WebSockets, and every connected host keeps one open: the record
+        # points straight at the tier's edge, as hermes and agents-ws do.
+        proxied: false
+        routes:
+          - { path: /, match: prefix, process: omnigent, surface: http }
+
+    processes:
+      - name: omnigent
+        description: The Omnigent server; one replica, because its runner registry is in memory.
+        lifecycle: application
+        image: omnigent # ghcr.io/jorisjonkers-dev/omnigent; the lock resolves digest, uid and gid
+        runtime: python
+
+        provides:
+          http: 8000
+
+        dependsOn:
+          # The login the edge derives: the owner role's, since the server migrates itself.
+          - application: platform-postgres
+            surface: postgres
+            credentials: { delivery: env, rotation: { tolerates: restart } }
+          # auth-api is the OIDC issuer: the server fetches its discovery document and keys and
+          # exchanges codes at its token endpoint.
+          - { application: auth, surface: http }
+
+        secrets:
+          # Placeholder names: the owner writes the values with estate bootstrap/secrets.sh.
+          #   oidc_client_secret: the other copy of the client secret auth-api holds for `omnigent`.
+          #   oidc_cookie_secret: `openssl rand -hex 32`; rotating it signs every browser out.
+          - path: secret/data/omnigent/omnigent
+            keys: [oidc_client_secret, oidc_cookie_secret]
+            access: read
+            delivery: env
+            rotation: { tolerates: restart }
+
+        # Session artifacts and the server's own small state. The sessions themselves are rows in
+        # omnigent_db, which the platform backs up; losing this volume loses uploaded artifacts
+        # only, so it is rebuilt rather than restored.
+        volumes:
+          - claim: omnigent-artifacts
+            mountAt: /data
+            size: 10Gi
+            durability: reconstructible
+
+        # Upstream requests 512Mi and limits at 1Gi; the server idles near 275Mi.
+        placement:
+          memory: 1Gi
+          cpu: 250m
+
+        writablePaths: [/tmp]
+
+        probes:
+          readiness: { path: /health, port: 8000 }
+          liveness: { path: /health, port: 8000 }
+
+        startupBudget: 180s # the first start runs every migration against a remote Postgres
+
+        # One replica holds every connected host's WebSocket: a new version starts once the old one
+        # has stopped, and the hosts reconnect.
+        cutover: interrupted

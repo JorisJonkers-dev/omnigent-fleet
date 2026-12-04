@@ -1,25 +1,15 @@
 # syntax=docker/dockerfile:1.28
-# Cross-compiles on the build platform, so a multi-arch build needs no emulation for the Go stage.
+# The Omnigent server as the estate runs it: upstream's server image with the `kubernetes` extra,
+# pinned by digest, run as an unprivileged user so deploy-kit's hardening posture admits it.
+# Renovate bumps the tag and digest together; a bump is a `fix`, so it is released.
+FROM ghcr.io/omnigent-ai/omnigent-server-kubernetes:v0.24.0@sha256:049e19fb357455b7e8fce4a561b63ea1eaabf1245972cc2c4969100c07ebbd9c
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum* ./
-ARG GOPROXY
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=secret,id=packages-netrc,target=/run/secrets/packages-netrc,required=false \
-    NETRC=/run/secrets/packages-netrc go mod download
-COPY . .
-ARG TARGETOS
-ARG TARGETARCH
-ARG VERSION=dev
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    --mount=type=secret,id=packages-netrc,target=/run/secrets/packages-netrc,required=false \
-    NETRC=/run/secrets/packages-netrc CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/template-go ./cmd/template-go
+# Upstream runs as root and writes only /data (the artifact volume) and /tmp. The volume is
+# group-owned by the pod's fsGroup at mount; the directory here is for a run without a volume.
+RUN groupadd --system --gid 10001 omnigent \
+ && useradd --system --uid 10001 --gid 10001 --home-dir /tmp --shell /usr/sbin/nologin omnigent \
+ && mkdir -p /data/artifacts \
+ && chown -R 10001:10001 /data
 
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/template-go /template-go
-EXPOSE 8080
-USER nonroot:nonroot
-ENTRYPOINT ["/template-go"]
+# By number, so the images lock records the uid and gid.
+USER 10001:10001
