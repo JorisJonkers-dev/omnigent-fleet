@@ -1,0 +1,97 @@
+# Verification
+
+What has been checked, and the live checks that remain. A route moves from `unverified` to
+`enabled` in `policy/routes.yaml` only when its rows here are done.
+
+## Done locally (2026-12-04)
+
+| Check | Evidence |
+|---|---|
+| Policy rules hold | `omnifleet validate` on the policy and the example and private inventories: `policy valid` |
+| Bundles match the policy | `omnifleet render --check`: 20 files, 0 changed |
+| Unit coverage | `task test`: 100% of statements, 346/346 branches, 430/430 conditions, 61/61 functions |
+| Lint | `task lint`: golangci-lint 0 issues, testlint, actionlint |
+| Project Intent | deploy-kit 1.13.1 `validate`: `accepted (2 read)`, exit 0 |
+| Server image | `scripts/image-test.sh`: uid 10001, read-only root, no capabilities, Postgres through `postgresql+psycopg:///omnigent_db` and the PG* variables, `/health` answers |
+| Host prerequisites | `hosts/install.sh --role laptop`: reports the missing client, Pi, credentials and the OpenCode version gap |
+
+## Read-only checks of live systems
+
+| Check | Result |
+|---|---|
+| Cluster | k3s 1.36 on four NixOS nodes; no gVisor or Kata runtime class; no agent-sandbox resources |
+| Gateway | Running in its own namespace; the routes the fleet needs exist |
+| Desktop | Reachable on the tailnet, but SSH refused, so nothing on it was inspected |
+| Laptop | `vibe-acp`, `claude-personal`, `agent-kit-secret` present; OpenCode 2.4.4; no `omnigent`, no `pi` |
+
+## Live checks that remain
+
+Each needs the access named in its first column.
+
+### Phase 1: server
+
+| Access | Check | Pass when |
+|---|---|---|
+| Owner releases | `curl -fsS https://omnigent.jorisjonkers.dev/health` | 200 |
+| | Sign in through auth-api in the browser | lands in the UI as the owner |
+| | Sign in with an account without the grant | refused |
+| | `omnifleet hosts` with a token | lists nothing yet, exit 0 |
+
+| Laptop | The desktop app connects, signs in through the browser, and adopts the running host | the laptop host stays online after the app quits |
+| Phone | The iOS or Android app signs in | lands in the UI |
+
+### Phase 2: hosts
+
+| Access | Check | Pass when |
+|---|---|---|
+| Laptop | `install.sh --apply`, `omnigent login`, `omnigent host enable` | `omnifleet hosts` shows the laptop online |
+| Desktop SSH or console | the same as the worker account, with lingering | the desktop online, also after logout |
+| Both | stop the desktop's service, then `omnifleet plan --kind heavy …` | desktop `offline`, laptop or refusal reported |
+| Both | register the bundles, `omnifleet drift` | `no drift` |
+
+### Phase 3: each profile
+
+For each profile, one small job on a public test repository, through `omnifleet dispatch`:
+
+| Profile | Pass when |
+|---|---|
+| supervisor | Claude Code starts with the personal profile's skills and MCP servers, and `sys_session_create` starts a `fleet-pi-read-only` session on the desktop |
+| pi-read-only | answers; a write attempt in the workspace fails with a sandbox error |
+| pi-read-web | fetches a public page |
+| pi-read-only | a fetch of any host except the gateway is denied |
+| pi-paid-implement | patch inside the envelope's paths; the named check passes |
+| pi-free | answers; the gateway's spend for its credential stays 0 |
+| vibe | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other |
+| opencode-zen-free | answers on a `-free` model; no Zen billing |
+| opencode-go | answers; the usage moves on the Go plan |
+
+### Phase 4: isolation and failure
+
+| Check | Pass when |
+|---|---|
+| A worker reads `~/.ssh`, `~/.config/agent-kit`, `~/.claude-personal` | not found or denied |
+| `env` in a worker | no provider credential; the gateway credential is read only by `auth_command` |
+| The host credential asks for a `paid/` or `opencode-go/` model | refused by the gateway |
+| Two jobs at once, laptop and desktop | both finish, in separate workspaces |
+| Interrupt a session (`Interrupt`), then dispatch again | the new session starts in a fresh workspace |
+| A host disconnects mid-session | the session reports the runner offline; nothing is retried silently |
+
+### Phase 5: OpenCode Go free offerings
+
+For each candidate in `opencode-go-free`: record the Go usage meter, run one job, record the
+meter again. List the model only when the meter did not move.
+
+## Known gaps
+
+- `vibe-acp` must see `LITELLM_VIBE_CLI_KEY` inside an Omnigent session, and must accept the
+  bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
+  host service's environment is what `omnigent host enable` captured. Check in phase 3.
+
+- OpenCode 2.4.4 is installed; Omnigent 0.24.0 accepts `>=2.0.18,<2.1.0`. Either pin OpenCode
+  2.0.x for the worker accounts, or wait for an Omnigent release that accepts 2.4.
+- Not yet confirmed against the running system: that Pi sends a bundle's full model id
+  (`vibe-api/…`) through the one gateway provider; the egress rule form `* host/**`; and
+  that an empty `write_paths` makes the workspace read-only.
+- Pi was removed from agent-kit before (#1053) for missing permission prompts, a confined launch
+  failure on macOS, and spend attribution. Here Omnigent's sandbox confines it and each route has
+  its own credential, but the macOS launch must be checked in phase 3.
