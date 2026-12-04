@@ -37,7 +37,7 @@ func base() (Policy, Inventory) {
 			},
 		},
 		Profiles: Profiles{Profiles: []Profile{
-			{ID: "scout", Routes: []string{"paid", "paid2"}, Access: "read-only", Network: "inference", Limits: Limits{MaxUSD: 1}},
+			{ID: "scout", Routes: []string{"paid", "paid2"}, Access: "read-only", Network: "inference"},
 			{ID: "cheap", Routes: []string{"free"}, Access: "write-assigned", Network: "packages"},
 			{ID: "sup", Routes: []string{"coord"}, Access: "write-assigned", Network: "web", Integration: true},
 		}},
@@ -91,6 +91,10 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"no gateway credential", func(p *Policy, _ *Inventory) { p.Routes.GatewayCredential = "" }, "gateway_credential is not declared"},
 		{"no model prefix", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Gateway.ModelPrefix = "" }, "names no model prefix"},
 		{"a free route on a prefix that bills", func(p *Policy, _ *Inventory) { p.Routes.Routes[2].Gateway.ModelPrefix = "paid/" }, `prefix "paid/"`},
+		{"an included route on a prefix that bills", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[2].Pricing = "included"
+			p.Routes.Routes[2].Gateway.ModelPrefix = "paid/"
+		}, `prefix "paid/"`},
 		{"a private route on the free pool", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Gateway.ModelPrefix = "free/" }, "public-only"},
 		{"a duplicate profile", func(p *Policy, _ *Inventory) {
 			p.Profiles.Profiles = append(p.Profiles.Profiles, p.Profiles.Profiles[1])
@@ -104,7 +108,6 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 			p.Routes.Routes[1].DataScope = "public"
 		}, "differs from"},
 		{"a profile mixing harness", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Harness = "acp:x" }, "differs from"},
-		{"a free profile with a spend limit", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[1].Limits.MaxUSD = 1 }, "carries a spend limit"},
 		{"an integrating worker", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Integration = true }, "only the coordinator"},
 		{"a coordinator that does not integrate", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[2].Integration = false }, "only the coordinator"},
 		{"an unknown placement role", func(p *Policy, _ *Inventory) {

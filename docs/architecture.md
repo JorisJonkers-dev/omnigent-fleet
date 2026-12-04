@@ -132,7 +132,7 @@ the server's sessions. Placement only avoids it for new work.
 ## Task envelope
 
 Every job carries an envelope (`internal/task`): id, repository, a full 40-character base commit,
-branch, goal, paths, checks, and limits on turns and minutes. A writing job must name its paths
+branch, goal, paths, checks, and optional limits on turns and minutes. A writing job must name its paths
 and checks. `dispatch` checks the envelope against the profile's access before it creates a
 session, and sends the envelope as the first message.
 

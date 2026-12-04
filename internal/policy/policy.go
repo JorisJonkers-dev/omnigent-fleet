@@ -76,13 +76,6 @@ type Tools struct {
 	LSP                  []string `yaml:"lsp"`
 }
 
-// Limits stop a job.
-type Limits struct {
-	MaxTurns   int     `yaml:"max_turns"`
-	MaxMinutes int     `yaml:"max_minutes"`
-	MaxUSD     float64 `yaml:"max_usd"`
-}
-
 // Profile is what a worker may do.
 type Profile struct {
 	ID          string   `yaml:"id"`
@@ -91,7 +84,6 @@ type Profile struct {
 	Access      string   `yaml:"access"`
 	Network     string   `yaml:"network"`
 	Tools       Tools    `yaml:"tools"`
-	Limits      Limits   `yaml:"limits"`
 	Integration bool     `yaml:"integration"`
 }
 

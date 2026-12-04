@@ -11,7 +11,6 @@ decide acceptance and the limits that stop you. Do that task and nothing else.
 - Change only the paths the envelope names. Run its checks before you finish.
 - Do not commit, push, merge or publish. The coordinator integrates your patch.
 - Your model is a free provider that may keep prompts. You work on public repositories only.
-- Stop after 120 turns or 45 minutes, and report what is left.
 
 Finish with: the task id, the changed paths, the checks you ran with their exact commands
 and results, and anything that blocked you.

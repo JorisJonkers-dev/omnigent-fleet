@@ -60,7 +60,7 @@ func TestTheMessageCarriesEveryFieldAWorkerNeeds(t *testing.T) {
 		}
 	}
 	ro := Envelope{ID: "t", Repository: "r", BaseCommit: sha, Goal: "g", ReadOnly: true}.Message()
-	if !strings.Contains(ro, "Read only") || strings.Contains(ro, "Branch:") || strings.Contains(ro, "Paths:") {
+	if !strings.Contains(ro, "Read only") || strings.Contains(ro, "Branch:") || strings.Contains(ro, "Paths:") || strings.Contains(ro, "Stop after") {
 		t.Errorf("read-only message:\n%s", ro)
 	}
 }
@@ -69,5 +69,18 @@ func TestOnlyPathsOutsideTheEnvelopeAreReported(t *testing.T) {
 	got := good().OutsidePaths([]string{"src/a.go", "docs/x.md", "src/b.go", "docsextra"})
 	if !slices.Equal(got, []string{"src/b.go", "docsextra"}) {
 		t.Fatalf("outside = %v", got)
+	}
+}
+
+func TestAJobStopsOnlyOnTheLimitsItSets(t *testing.T) {
+	base := Envelope{ID: "t", Repository: "r", BaseCommit: sha, Goal: "g", ReadOnly: true}
+	turns, minutes := base, base
+	turns.MaxTurns = 7
+	minutes.MaxMinutes = 3
+	if m := turns.Message(); !strings.Contains(m, "Stop after 7 turns.") {
+		t.Errorf("turns only:\n%s", m)
+	}
+	if m := minutes.Message(); !strings.Contains(m, "Stop after 3 minutes.") {
+		t.Errorf("minutes only:\n%s", m)
 	}
 }

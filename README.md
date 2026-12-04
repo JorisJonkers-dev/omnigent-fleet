@@ -12,7 +12,7 @@ machine.
 | Path | What it is |
 |---|---|
 | `policy/routes.yaml` | One route per entitlement a worker may spend: harness, who pays, how it is reached |
-| `policy/profiles.yaml` | Worker profiles: access, network, limits, and the routes they use. Every host runs every profile |
+| `policy/profiles.yaml` | Worker profiles: access, network and the routes they use. Every host runs every profile |
 | `policy/placement.yaml` | Job kinds, where each prefers to run, and the fallback rules |
 | `policy/inventory.example.yaml` | The shape of the private inventory |
 | `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile. Do not edit; run `task render` |

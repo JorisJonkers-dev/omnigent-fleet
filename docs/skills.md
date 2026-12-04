@@ -40,7 +40,9 @@ Skills themselves come from large community collections; see "Community skills i
 | Automations | `POST /v1/scheduled-tasks` (`agent_id`, `prompt`, `rrule`, at least 10 minutes apart) | Scheduled dependency or CI-failure sweeps on `pi-free` against public repositories |
 | Workflow skill | built-in `workflow` (flag `workflows`) | Multi-step runs with a journal; evaluate after the first month |
 
-The fleet sets no Omnigent cost-budget policies. Spend is capped per account in the gateway.
+The fleet sets no per-profile limits on turns, minutes or spend, and no Omnigent cost-budget
+policies. Upstream recommends none, and its examples set none. A job may still name a turn or
+minute limit in its envelope. Spend is capped per account in the gateway.
 Upstream budgets also react only after the fact: #7359 is a sub-agent loop that reached $379 on
 a $100 limit.
 

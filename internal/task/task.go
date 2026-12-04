@@ -23,8 +23,9 @@ type Envelope struct {
 	Paths      []string `json:"paths"`
 	ReadOnly   bool     `json:"read_only"`
 	Checks     []string `json:"checks"`
-	MaxTurns   int      `json:"max_turns"`
-	MaxMinutes int      `json:"max_minutes"`
+	// MaxTurns and MaxMinutes are optional: a job without them runs until it finishes.
+	MaxTurns   int `json:"max_turns,omitempty"`
+	MaxMinutes int `json:"max_minutes,omitempty"`
 }
 
 // Validate refuses an envelope a worker could not act on safely.
@@ -73,7 +74,9 @@ func (e Envelope) Message() string {
 			fmt.Fprintf(&b, "- `%s`\n", c)
 		}
 	}
-	fmt.Fprintf(&b, "Stop after %d turns or %d minutes.\n", e.MaxTurns, e.MaxMinutes)
+	if e.MaxTurns > 0 || e.MaxMinutes > 0 {
+		fmt.Fprintf(&b, "Stop after %s.\n", stopAfter(e.MaxTurns, e.MaxMinutes))
+	}
 	return b.String()
 }
 
@@ -94,4 +97,16 @@ func (e Envelope) OutsidePaths(changed []string) []string {
 		}
 	}
 	return out
+}
+
+// stopAfter words the limits a job set, leaving out the one it did not.
+func stopAfter(turns, minutes int) string {
+	switch {
+	case turns > 0 && minutes > 0:
+		return fmt.Sprintf("%d turns or %d minutes", turns, minutes)
+	case turns > 0:
+		return fmt.Sprintf("%d turns", turns)
+	default:
+		return fmt.Sprintf("%d minutes", minutes)
+	}
 }

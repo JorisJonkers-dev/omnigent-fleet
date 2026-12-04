@@ -186,9 +186,6 @@ func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
 		return
 	}
 	first := checkProfileRoutes(p, pr, where, add)
-	if costless(first.Pricing) && pr.Limits.MaxUSD != 0 {
-		add(where, "a %s profile carries a spend limit, so something in it could bill", first.Pricing)
-	}
 	if pr.Integration != (first.Harness == "claude-native") {
 		add(where, "only the coordinator's claude-native profile integrates, and it always does")
 	}

@@ -26,7 +26,6 @@ profiles:
       # ~/.claude-personal as agent-kit installs it: its MCP servers, plugins, language servers and
       # skills (agent-kit registry/estate-tooling.yaml) are used as they are.
       inherit_native_profile: true
-    limits: { max_turns: 400, max_minutes: 480, max_usd: 0 }
     integration: true
 
   - id: pi-read-only
@@ -34,14 +33,12 @@ profiles:
     routes: [vibe-api]
     access: read-only
     network: inference
-    limits: { max_turns: 60, max_minutes: 20, max_usd: 0.50 }
 
   - id: pi-read-web
     description: Scout with public web access, for research that needs documentation or release notes.
     routes: [vibe-api]
     access: read-only
     network: web
-    limits: { max_turns: 80, max_minutes: 30, max_usd: 0.75 }
 
   - id: pi-paid-implement
     description: Implementer on the metered Mistral API, for well-scoped changes with a named verifier.
@@ -51,39 +48,33 @@ profiles:
     tools:
       # Language servers the worker may start: the binaries the host already has on PATH.
       lsp: [gopls, rust-analyzer, typescript-language-server]
-    limits: { max_turns: 150, max_minutes: 60, max_usd: 2.00 }
 
   - id: pi-free
     description: Implementer or reviewer on the general free pool. Public repositories only.
     routes: [free]
     access: write-assigned
     network: packages
-    limits: { max_turns: 120, max_minutes: 45, max_usd: 0 }
 
   - id: vibe
     description: Implementer on the Vibe plans, through Vibe itself.
     routes: [vibe]
     access: write-assigned
     network: packages
-    limits: { max_turns: 150, max_minutes: 60, max_usd: 0 }
 
   - id: opencode-zen-free
     description: Implementer or reviewer on OpenCode Zen's free models. Public repositories only.
     routes: [opencode-zen]
     access: write-assigned
     network: packages
-    limits: { max_turns: 120, max_minutes: 45, max_usd: 0 }
 
   - id: opencode-go
     description: Implementer on the OpenCode Go subscription.
     routes: [opencode-go]
     access: write-assigned
     network: packages
-    limits: { max_turns: 150, max_minutes: 60, max_usd: 0 }
 
   - id: opencode-go-free
     description: Implementer on OpenCode Go offerings verified not to count against the subscription.
     routes: [opencode-go-free]
     access: write-assigned
     network: packages
-    limits: { max_turns: 120, max_minutes: 45, max_usd: 0 }

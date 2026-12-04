@@ -156,7 +156,7 @@ func instructions(pr policy.Profile, r policy.Route) string {
 	if r.DataScope == "public" {
 		b.WriteString("- Your model is a free provider that may keep prompts. You work on public repositories only.\n")
 	}
-	fmt.Fprintf(&b, "- Stop after %d turns or %d minutes, and report what is left.\n\n", pr.Limits.MaxTurns, pr.Limits.MaxMinutes)
+	b.WriteString("\n")
 	b.WriteString("Finish with: the task id, the changed paths, the checks you ran with their exact commands\n")
 	b.WriteString("and results, and anything that blocked you.\n")
 	return b.String()

@@ -9,7 +9,6 @@ decide acceptance and the limits that stop you. Do that task and nothing else.
 
 - Work only on the base commit you were given. If the checkout is not at it, stop and say so.
 - You change nothing. Answer with findings, each with file:line evidence.
-- Stop after 80 turns or 30 minutes, and report what is left.
 
 Finish with: the task id, the changed paths, the checks you ran with their exact commands
 and results, and anything that blocked you.

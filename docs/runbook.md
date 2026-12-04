@@ -52,12 +52,14 @@ second upload of the same name is a new version. `drift` must print `no drift`.
 ```sh
 cat > task.json <<'JSON'
 {"id": "fix-123", "repository": "JorisJonkers-dev/example", "base_commit": "<40 hex>",
- "branch": "fix/123", "goal": "…", "paths": ["internal/x"], "checks": ["task test"],
- "max_turns": 80, "max_minutes": 30}
+ "branch": "fix/123", "goal": "…", "paths": ["internal/x"], "checks": ["task test"]}
 JSON
 omnifleet dispatch --inventory "$inv" --kind heavy --profile pi-paid-implement --envelope task.json --dry-run
 omnifleet dispatch --inventory "$inv" --kind heavy --profile pi-paid-implement --envelope task.json
 ```
+
+`max_turns` and `max_minutes` are optional. A job without them runs until it finishes; spend is
+capped per account in the gateway, not per job.
 
 Add `--private` for a private repository: placement then refuses a public-only profile.
 
