@@ -21,6 +21,7 @@ On the host, as the account that runs the workers (on the desktop, a dedicated u
 laptop, the owner's account):
 
 ```sh
+curl https://mise.run | sh                                      # mise, for the worker toolchains
 inv=~/Projects/JorisJonkers-dev/omnigent-fleet-private/inventory.yaml
 sh hosts/install.sh --role desktop --inventory "$inv"            # check only
 # fix each "missing:" line, then:
@@ -28,6 +29,16 @@ sh hosts/install.sh --role desktop --inventory "$inv" --apply    # writes ~/.omn
 omnigent login https://omnigent.jorisjonkers.dev
 omnigent host enable --server https://omnigent.jorisjonkers.dev
 ```
+
+With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
+writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
+first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
+session home. Make the host service load it, or the workers do not see the shims:
+
+- Linux: add `EnvironmentFile=%h/.omnigent/worker.env` to the `[Service]` section of the user's
+  `omnigent-host` unit (`systemctl --user daemon-reload` afterwards).
+- macOS: add an `EnvironmentVariables` dict with the file's values to the service's launchd
+  plist (`launchctl` does not read env files).
 
 On the desktop the worker account needs lingering, so its service runs without a login session.
 On NixOS that is `users.users.<worker>.linger = true` in nix-config.
@@ -54,14 +65,36 @@ cat > task.json <<'JSON'
 {"id": "fix-123", "repository": "JorisJonkers-dev/example", "base_commit": "<40 hex>",
  "branch": "fix/123", "goal": "…", "paths": ["internal/x"], "checks": ["task test"]}
 JSON
-omnifleet dispatch --inventory "$inv" --kind heavy --profile pi-paid-implement --envelope task.json --dry-run
-omnifleet dispatch --inventory "$inv" --kind heavy --profile pi-paid-implement --envelope task.json
+omnifleet resolve --role implement --visibility private --catalog models.dev.json
+omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
+  --visibility private --effort <effort> --envelope task.json --dry-run
+omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
+  --visibility private --effort <effort> --envelope task.json
 ```
+
+Resolve first, every dispatch: the catalog moves. Take `profile`, `model` and `effort` from
+resolve's JSON output. Dispatch refuses a worker job without `--model`, because a worker bundle
+pins no model and the harness's default was never checked against the repository.
+
+`--visibility` is required on both commands: `public`, `private` or `unknown`. Resolve and
+placement refuse a public-only route or profile for a private repository, and `unknown` counts as
+`private`.
+
+A critique job also names the vendor that wrote the work it reviews:
+
+```sh
+omnifleet resolve --role critique --visibility private --writer-vendor <vendor> --catalog models.dev.json
+omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
+  --visibility private --writer-vendor <vendor> --envelope task.json
+```
+
+`--writer-vendor` is the vendor of the implementer's model, from its resolve output; it is
+required for a critique and accepted in any case. `none` means there is no writer to steer clear
+of, which is what the other roles pass. Dispatch refuses a critique whose model is the writer's
+vendor, and one no family in `policy/chains.yaml` places.
 
 `max_turns` and `max_minutes` are optional. A job without them runs until it finishes; spend is
 capped per account in the gateway, not per job.
-
-Add `--private` for a private repository: placement then refuses a public-only profile.
 
 ## 5. Change the policy
 

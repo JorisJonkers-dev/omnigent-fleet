@@ -101,5 +101,5 @@ tasks:
       - golangci-lint run --fix ./...
 
   run:
-    desc: Run omnifleet with the given arguments, e.g. `task run -- plan --kind heavy --profile pi-free`
+    desc: Run omnifleet with the given arguments, e.g. `task run -- plan --kind heavy --profile pi-implement --visibility public`
     cmd: go run ./cmd/{{.APP}} {{.CLI_ARGS}}

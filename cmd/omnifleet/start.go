@@ -17,10 +17,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JorisJonkers-dev/omnigent-fleet/internal/catalog"
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/omniapi"
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/placement"
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/policy"
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/render"
+	"github.com/JorisJonkers-dev/omnigent-fleet/internal/resolve"
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/task"
 )
 
@@ -31,11 +33,21 @@ const usage = `omnifleet: the fleet's policy, bundles and dispatch for Omnigent.
   host-config --inventory FILE --role ROLE --launchers DIR
                                                          print a host's ~/.omnigent/config.yaml
   hosts       [--server URL]                             list connected hosts
-  plan        --inventory FILE --kind KIND --profile ID [--private] [--no-fallback]
+  plan        --inventory FILE --kind KIND --profile ID --visibility V [--no-fallback]
                                                          say where a job would run, and why
-  dispatch    --inventory FILE --kind KIND --profile ID --envelope FILE [--private] [--no-fallback]
-              [--repo-url URL] [--dry-run]                 place a job and start its session
+  dispatch    --inventory FILE --kind KIND --profile ID --envelope FILE --visibility V
+              --model ID [--effort LEVEL] [--writer-vendor V] [--repo-url URL] [--dry-run]
+                                                         place a job and start its session
   drift       [--policy DIR] [--server URL]              compare bundles with registered agents
+  models      --catalog FILE [--gateway-models FILE]     check model ids against models.dev's
+                                                         api.json and the gateway's /v1/models
+  resolve     --role ROLE --visibility V [--writer-vendor V]
+              --catalog FILE [--gateway-models FILE]     choose the role's model from the catalogs
+
+V is the repository's visibility: public, private or unknown. An unknown visibility counts as
+private, so no route that may keep prompts sees it. A worker dispatch needs --model, the id
+resolve chose, because a bundle pins none; a critique needs --writer-vendor, the vendor that
+wrote the work it reviews, and none means there is no vendor to steer clear of.
 
 The server URL comes from --server, OMNIFLEET_SERVER or the inventory. A bearer token, when the
 server needs one, comes from OMNIFLEET_TOKEN or the command in OMNIFLEET_TOKEN_COMMAND.
@@ -66,6 +78,8 @@ func start(ctx context.Context, args []string, e env) int {
 		"render":      cmdRender,
 		"host-config": cmdHostConfig,
 		"hosts":       cmdHosts,
+		"models":      cmdModels,
+		"resolve":     cmdResolve,
 		"plan":        cmdPlan,
 		"dispatch":    cmdDispatch,
 		"drift":       cmdDrift,
@@ -172,10 +186,11 @@ func cmdRender(_ context.Context, args []string, e env) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	// The coordinator's skills live under the policy directory's repository root.
 	p, _, err := c.loadChecked()
 	var files []render.File
 	if err == nil {
-		files, err = render.Bundles(p)
+		files, err = render.Bundles(p, filepath.Dir(c.policyDir))
 	}
 	if err != nil {
 		return err
@@ -198,6 +213,11 @@ func cmdRender(_ context.Context, args []string, e env) error {
 			return err
 		}
 	}
+	orphans, err := orphanBundles(*out, files, !*check)
+	if err != nil {
+		return err
+	}
+	stale = append(stale, orphans...)
 	if *check && len(stale) > 0 {
 		return fmt.Errorf("bundles differ from the policy, run `omnifleet render`: %s", strings.Join(stale, ", "))
 	}
@@ -266,22 +286,61 @@ func onlineWord(online *bool) string {
 type planFlags struct {
 	common
 	kind, profile string
-	private       bool
+	visibility    string
 	noFallback    bool
 }
+
+// visibility is what is known about the repository a job works in, as --visibility gives it.
+type visibility string
+
+const (
+	visibilityPublic  visibility = "public"
+	visibilityPrivate visibility = "private"
+	visibilityUnknown visibility = "unknown"
+)
+
+// parseVisibility reads --visibility, which every placement and every resolve needs: nothing about
+// the repository is guessed from a missing flag.
+func parseVisibility(command, given string) (visibility, error) {
+	switch visibility(given) {
+	case visibilityPublic, visibilityPrivate, visibilityUnknown:
+		return visibility(given), nil
+	}
+	return "", fmt.Errorf("%s needs --visibility public, private or unknown, not %q", command, given)
+}
+
+// private reports whether the work may reach only the routes that may serve private data. An
+// unknown visibility counts as private: a provider that may keep prompts must not see a repository
+// nobody vouched for.
+func (v visibility) private() bool { return v == visibilityPrivate || v == visibilityUnknown }
+
+// unknown reports whether nobody vouched for the repository's visibility, which resolve reports as
+// its own reason to skip a public route.
+func (v visibility) unknown() bool { return v == visibilityUnknown }
 
 func parsePlan(name string, args []string, e env, extra func(*flag.FlagSet)) (planFlags, error) {
 	pf := planFlags{}
 	fs := newFlags(name, e, &pf.common)
 	fs.StringVar(&pf.kind, "kind", "", "job kind: heavy, short or portable")
 	fs.StringVar(&pf.profile, "profile", "", "worker profile")
-	fs.BoolVar(&pf.private, "private", false, "the repository is private")
+	fs.StringVar(&pf.visibility, "visibility", "", "the repository's visibility: public, private or unknown")
 	fs.BoolVar(&pf.noFallback, "no-fallback", false, "refuse rather than take a fallback")
 	if extra != nil {
 		extra(fs)
 	}
-	return pf, fs.Parse(args)
+	if err := fs.Parse(args); err != nil {
+		return pf, err
+	}
+	vis, err := parseVisibility(name, pf.visibility)
+	if err != nil {
+		return pf, err
+	}
+	pf.visibility = string(vis)
+	return pf, nil
 }
+
+// vis is the visibility the flags gave, checked when they were parsed.
+func (pf planFlags) vis() visibility { return visibility(pf.visibility) }
 
 // decide places a job against what the server reports online.
 func decide(ctx context.Context, pf planFlags, e env) (policy.Policy, *omniapi.Client, placement.Decision, error) {
@@ -306,7 +365,7 @@ func decide(ctx context.Context, pf planFlags, e env) (policy.Policy, *omniapi.C
 		online[h.ID] = h.Online == nil || *h.Online
 	}
 	d, err := placement.Decide(p, *inv, placement.State{Online: online},
-		placement.Request{Kind: pf.kind, Profile: pf.profile, Private: pf.private, NoFallback: pf.noFallback})
+		placement.Request{Kind: pf.kind, Profile: pf.profile, Private: pf.vis().private(), NoFallback: pf.noFallback})
 	for _, r := range d.Reasons {
 		_, _ = fmt.Fprintln(e.stderr, "placement:", r)
 	}
@@ -326,26 +385,34 @@ func cmdPlan(ctx context.Context, args []string, e env) error {
 	return nil
 }
 
-func cmdDispatch(ctx context.Context, args []string, e env) error {
-	var envelopePath, repoURL string
-	var dryRun bool
+// dispatchFlags are what a dispatch is told besides where the job runs: the files of the task, and
+// the model, effort and writer's vendor that `omnifleet resolve` chose for it.
+type dispatchFlags struct {
+	envelopePath, repoURL, model, effort, writerVendor string
+	dryRun                                             bool
+}
+
+// parseDispatch reads a dispatch's own flags and the placement flags it shares with plan.
+func parseDispatch(args []string, e env) (dispatchFlags, planFlags, error) {
+	var df dispatchFlags
 	pf, err := parsePlan("dispatch", args, e, func(fs *flag.FlagSet) {
-		fs.StringVar(&envelopePath, "envelope", "", "task envelope JSON file")
-		fs.StringVar(&repoURL, "repo-url", "", "clone URL, for a managed sandbox")
-		fs.BoolVar(&dryRun, "dry-run", false, "place the job and print the session request, without creating it")
+		fs.StringVar(&df.envelopePath, "envelope", "", "task envelope JSON file")
+		fs.StringVar(&df.repoURL, "repo-url", "", "clone URL, for a managed sandbox")
+		fs.StringVar(&df.model, "model", "", "model id `omnifleet resolve` chose; a worker job is refused without one")
+		fs.StringVar(&df.effort, "effort", "", "reasoning effort for the model, such as high")
+		fs.StringVar(&df.writerVendor, "writer-vendor", "", "the vendor that wrote the work a critique reviews; required for a critique")
+		fs.BoolVar(&df.dryRun, "dry-run", false, "place the job and print the session request, without creating it")
 	})
+	return df, pf, err
+}
+
+func cmdDispatch(ctx context.Context, args []string, e env) error {
+	df, pf, err := parseDispatch(args, e)
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(envelopePath) //nolint:gosec // the operator's own envelope
+	envelope, err := readEnvelope(df.envelopePath)
 	if err != nil {
-		return err
-	}
-	var env task.Envelope
-	if err := json.Unmarshal(data, &env); err != nil {
-		return fmt.Errorf("%s: %w", envelopePath, err)
-	}
-	if err := env.Validate(); err != nil {
 		return err
 	}
 	p, cl, d, err := decide(ctx, pf, e)
@@ -353,23 +420,16 @@ func cmdDispatch(ctx context.Context, args []string, e env) error {
 		return err
 	}
 	pr, _ := p.Profile(pf.profile)
-	if pr.Access == "read-only" != env.ReadOnly {
-		return fmt.Errorf("profile %s is %s, and the envelope's read_only is %t", pr.ID, pr.Access, env.ReadOnly)
+	if err := checkDispatch(p, pr, envelope, df, pf.vis()); err != nil {
+		return err
 	}
-	req := omniapi.SessionRequest{AgentID: render.BundlePrefix + pr.ID, Title: env.ID}
-	if d.Host.Role == "managed" {
-		if repoURL == "" {
-			return errors.New("a managed sandbox clones its repository: pass --repo-url")
-		}
-		req.HostType, req.Workspace = "managed", repoURL
-	} else {
-		// A fresh directory per task: a restarted job never inherits a previous run's tree.
-		req.HostID = d.Host.HostID
-		req.Workspace = strings.TrimSuffix(d.Host.WorkspaceRoot, "/") + "/" + env.ID + "-" + time.Now().UTC().Format("20060102T150405Z")
+	req, err := sessionRequest(pr, d.Host, envelope, df.model, df.effort, df.repoURL)
+	if err != nil {
+		return err
 	}
 	out, _ := json.MarshalIndent(req, "", "  ")
 	_, _ = fmt.Fprintln(e.stdout, string(out))
-	if dryRun {
+	if df.dryRun {
 		return nil
 	}
 	agents, err := cl.Agents(ctx)
@@ -385,11 +445,168 @@ func cmdDispatch(ctx context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	if err := cl.SendMessage(ctx, id, env.Message()); err != nil {
+	if err := cl.SendMessage(ctx, id, envelope.Message()); err != nil {
 		return fmt.Errorf("session %s created, first message not sent: %w", id, err)
 	}
 	_, _ = fmt.Fprintf(e.stdout, "session %s on %s\n", id, d.Host.Role)
 	return nil
+}
+
+// checkDispatch refuses a job the policy may not run as asked: an envelope whose read_only the
+// profile does not match, a worker job without the model resolve chose, a critique without the
+// writer's vendor, and a model the profile may not serve in this repository.
+func checkDispatch(p policy.Policy, pr policy.Profile, envelope task.Envelope, df dispatchFlags, vis visibility) error {
+	if pr.Access == "read-only" != envelope.ReadOnly {
+		return fmt.Errorf("profile %s is %s, and the envelope's read_only is %t", pr.ID, pr.Access, envelope.ReadOnly)
+	}
+	// A worker bundle pins no model, so a job without one runs the harness's default, which no rule
+	// has checked: refused when a route of the profile is public, or the job is a critique, whose
+	// vendor must be known. A profile whose every route may serve any repository, such as Vibe
+	// over ACP, which chooses its own model, may go without one.
+	if !pr.Integration && df.model == "" && (hasPublicRoute(p, pr) || pr.Role == resolve.CritiqueRole) {
+		return fmt.Errorf("profile %s needs --model: run `omnifleet resolve` for its role, and pass the model it chose", pr.ID)
+	}
+	writerVendor, err := resolve.ParseWriterVendor(p, df.writerVendor)
+	if err != nil {
+		return err
+	}
+	if pr.Role == resolve.CritiqueRole && writerVendor == "" {
+		return fmt.Errorf("profile %s needs --writer-vendor, the vendor that wrote the work it reviews", pr.ID)
+	}
+	return checkModel(p, pr, modelChoice{model: df.model, visibility: vis, writerVendor: writerVendor})
+}
+
+// readEnvelope reads and checks a task envelope.
+func readEnvelope(path string) (task.Envelope, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the operator's own envelope
+	if err != nil {
+		return task.Envelope{}, err
+	}
+	var envelope task.Envelope
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return task.Envelope{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return envelope, envelope.Validate()
+}
+
+// sessionRequest is the session a dispatch creates: the model and effort chosen for the job, in
+// the workspace it runs in. A managed sandbox clones the repository; a connected host gets a
+// fresh directory per task, so a restarted job never inherits a previous run's tree.
+func sessionRequest(pr policy.Profile, host policy.Host, envelope task.Envelope, model, effort, repoURL string) (omniapi.SessionRequest, error) {
+	req := omniapi.SessionRequest{
+		AgentID:         render.BundlePrefix + pr.ID,
+		Title:           envelope.ID,
+		ModelOverride:   model,
+		ReasoningEffort: effort,
+	}
+	if host.Role == "managed" {
+		if repoURL == "" {
+			return omniapi.SessionRequest{}, errors.New("a managed sandbox clones its repository: pass --repo-url")
+		}
+		req.HostType, req.Workspace = "managed", repoURL
+		return req, nil
+	}
+	req.HostID = host.HostID
+	req.Workspace = strings.TrimSuffix(host.WorkspaceRoot, "/") + "/" + envelope.ID + "-" + time.Now().UTC().Format("20060102T150405Z")
+	return req, nil
+}
+
+// modelChoice is what a dispatch asks about the model it runs: the id, the repository's
+// visibility, and the vendor a critique must not agree with.
+type modelChoice struct {
+	model        string
+	visibility   visibility
+	writerVendor string
+}
+
+// checkModel refuses a model no route of the profile serves, one whose route may not serve this
+// repository or run it under its pricing, and one a critique may not review with. The route is
+// identified the way the harness names its models: a gateway route by its prefix, a native route
+// by its provider.
+// hasPublicRoute reports whether a route of the profile serves public data only.
+func hasPublicRoute(p policy.Policy, pr policy.Profile) bool {
+	for _, id := range pr.Routes {
+		if r, _ := p.Route(id); r.DataScope == "public" {
+			return true
+		}
+	}
+	return false
+}
+
+func checkModel(p policy.Policy, pr policy.Profile, c modelChoice) error {
+	if c.model == "" {
+		return nil
+	}
+	r, ok := routeForModel(p, pr, c.model)
+	if !ok {
+		return fmt.Errorf("no route of profile %s serves model %q; run `omnifleet resolve`", pr.ID, c.model)
+	}
+	if c.visibility.private() && r.DataScope == "public" {
+		return fmt.Errorf("%s is a public route, and the repository's visibility is %s", r.ID, c.visibility)
+	}
+	if err := checkPricing(r, c.model); err != nil {
+		return err
+	}
+	if pr.Role != resolve.CritiqueRole {
+		return nil
+	}
+	return checkVendor(p, r, c.model, c.writerVendor)
+}
+
+// checkPricing refuses a model whose offering the route may not spend: a native route runs its
+// `-free` offerings only when it is free itself, and runs none of them when it bills.
+func checkPricing(r policy.Route, model string) error {
+	id := modelAfterPrefix(r, model)
+	if resolve.MayRun(r, id) {
+		return nil
+	}
+	if strings.HasSuffix(id, "-free") {
+		return fmt.Errorf("%s is a free offering, and route %s does not run free offerings", model, r.ID)
+	}
+	return fmt.Errorf("route %s runs only free offerings, and %s is not one", r.ID, model)
+}
+
+// checkVendor refuses a critique model of the writer's vendor, and one whose vendor no family of
+// the policy names: a reviewer that agrees by construction is no second opinion, and one nobody
+// can place cannot be told apart from it.
+func checkVendor(p policy.Policy, r policy.Route, model, writerVendor string) error {
+	vendor, known := resolve.VendorOf(p, modelAfterPrefix(r, model))
+	switch {
+	case !known:
+		return fmt.Errorf("%s has an unknown vendor, and a critique may not risk the writer's", model)
+	case strings.EqualFold(vendor, writerVendor):
+		return fmt.Errorf("%s is a %s model, and the writer's vendor is %s", model, vendor, writerVendor)
+	}
+	return nil
+}
+
+// modelAfterPrefix is a model id as the route's catalog names it: the gateway prefix selects the
+// route's account and a native route's provider names the client, so the model is what follows.
+func modelAfterPrefix(r policy.Route, model string) string {
+	switch {
+	case r.Gateway != nil:
+		return strings.TrimPrefix(model, r.Gateway.ModelPrefix)
+	case r.Native != nil && r.Native.Provider != "":
+		return strings.TrimPrefix(model, r.Native.Provider+"/")
+	}
+	return model
+}
+
+// routeForModel is the route of a profile a model id belongs to.
+func routeForModel(p policy.Policy, pr policy.Profile, model string) (policy.Route, bool) {
+	for _, id := range pr.Routes {
+		r, ok := p.Route(id)
+		if !ok {
+			continue
+		}
+		if r.Gateway != nil && strings.HasPrefix(model, r.Gateway.ModelPrefix) {
+			return r, true
+		}
+		if r.Native != nil && r.Native.Provider != "" && strings.HasPrefix(model, r.Native.Provider+"/") {
+			return r, true
+		}
+	}
+	return policy.Route{}, false
 }
 
 func cmdDrift(ctx context.Context, args []string, e env) error {
@@ -447,14 +664,149 @@ func compareAgents(ctx context.Context, cl *omniapi.Client, p policy.Policy, reg
 		if err != nil {
 			return nil, err
 		}
-		for _, want := range []string{r.Harness, render.Model(r)} {
-			if want != "" && !bytes.Contains(cfg, []byte(strconv.Quote(want))) {
-				drift = append(drift, fmt.Sprintf("%s: the server's config does not name %q", name, want))
-			}
+		// A bundle pins no model: dispatch chooses one, per job, so only the harness is compared.
+		if !bytes.Contains(cfg, []byte(strconv.Quote(r.Harness))) {
+			drift = append(drift, fmt.Sprintf("%s: the server's config does not name %q", name, r.Harness))
 		}
 	}
 	for name := range registered {
 		drift = append(drift, name+": registered, but no profile declares it")
 	}
 	return drift, nil
+}
+
+// cmdModels checks every model id the policy names against the catalogs given, so a model a
+// provider retired fails here before a worker is sent to it.
+func cmdModels(_ context.Context, args []string, e env) error {
+	var c common
+	fs := newFlags("models", e, &c)
+	devPath := fs.String("catalog", "", "models.dev api.json")
+	gwPath := fs.String("gateway-models", "", "the gateway's GET /v1/models answer")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *devPath == "" {
+		return errors.New("models needs --catalog")
+	}
+	p, err := policy.Load(c.policyDir)
+	if err != nil {
+		return err
+	}
+	dev, err := os.ReadFile(*devPath) //nolint:gosec // the operator's own catalog file
+	if err != nil {
+		return err
+	}
+	var gw []byte
+	if *gwPath != "" {
+		if gw, err = os.ReadFile(*gwPath); err != nil { //nolint:gosec // the operator's own model list
+			return err
+		}
+	}
+	problems, skipped, err := catalog.Check(p, dev, gw)
+	if err != nil {
+		return err
+	}
+	for _, id := range skipped {
+		_, _ = fmt.Fprintf(e.stderr, "models: route %s not checked: no catalog given for it\n", id)
+	}
+	for _, pr := range problems {
+		_, _ = fmt.Fprintln(e.stdout, pr)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%d model ids not vouched for", len(problems))
+	}
+	_, _ = fmt.Fprintln(e.stdout, "every checked model is listed")
+	return nil
+}
+
+// cmdResolve chooses the model of one dispatch from the live catalogs, so a model a provider
+// added, renamed or retired needs no policy change, and prints the choice as JSON.
+func cmdResolve(_ context.Context, args []string, e env) error {
+	var c common
+	fs := newFlags("resolve", e, &c)
+	role := fs.String("role", "", "worker role whose chain decides")
+	given := fs.String("visibility", "", "the repository's visibility: public, private or unknown")
+	writer := fs.String("writer-vendor", "", "the vendor that wrote the work a critique reviews; none when there is none")
+	devPath := fs.String("catalog", "", "models.dev api.json")
+	gwPath := fs.String("gateway-models", "", "the gateway's GET /v1/models answer")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *role == "" {
+		return errors.New("resolve needs --role")
+	}
+	vis, err := parseVisibility("resolve", *given)
+	if err != nil {
+		return err
+	}
+	if *devPath == "" {
+		return errors.New("resolve needs --catalog")
+	}
+	p, err := policy.Load(c.policyDir)
+	if err != nil {
+		return err
+	}
+	writerVendor, err := resolve.ParseWriterVendor(p, *writer)
+	if err != nil {
+		return err
+	}
+	cat, err := readCatalogs(*devPath, *gwPath)
+	if err != nil {
+		return err
+	}
+	in := resolve.Input{
+		Role:         *role,
+		Private:      vis == visibilityPrivate,
+		Unknown:      vis.unknown(),
+		WriterVendor: writerVendor,
+	}
+	choice, err := resolve.Resolve(p, in, cat)
+	if err != nil {
+		return err
+	}
+	out, _ := json.MarshalIndent(choice, "", "  ")
+	_, _ = fmt.Fprintln(e.stdout, string(out))
+	return nil
+}
+
+// readCatalogs reads the two live model lists; an empty path reads none of them.
+func readCatalogs(devPath, gwPath string) (resolve.Catalogs, error) {
+	dev, err := os.ReadFile(devPath) //nolint:gosec // the operator's own catalog file
+	if err != nil {
+		return resolve.Catalogs{}, err
+	}
+	cat := resolve.Catalogs{ModelsDev: dev}
+	if gwPath == "" {
+		return cat, nil
+	}
+	gw, err := os.ReadFile(gwPath) //nolint:gosec // the operator's own model list
+	if err != nil {
+		return resolve.Catalogs{}, err
+	}
+	cat.Gateway = gw
+	return cat, nil
+}
+
+// orphanBundles lists the directories under bundles/ that no profile renders, and removes them
+// when remove is set. A missing bundles/ directory has none.
+func orphanBundles(root string, files []render.File, remove bool) ([]string, error) {
+	keep := map[string]bool{}
+	for _, f := range files {
+		keep[filepath.Dir(f.Path)] = true
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "bundles"))
+	var orphans []string
+	for _, e := range entries {
+		dir := "bundles/" + e.Name()
+		if keep[dir] {
+			continue
+		}
+		orphans = append(orphans, dir)
+		if remove {
+			if err := os.RemoveAll(filepath.Join(root, dir)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return orphans, nil
 }
