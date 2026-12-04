@@ -7,7 +7,7 @@
 #
 # Host roles are logical. The machine inventory (inventory.yaml, kept in the private repository
 # JorisJonkers-dev/omnigent-fleet-private) maps each role to a real host, its Omnigent host id, its
-# workspace root and its slot count.
+# workspace root and its sandbox. Every host runs every profile.
 
 job_kinds:
   # Builds, integration tests, long implementation.
@@ -24,14 +24,14 @@ job_kinds:
     fallback: [desktop, laptop]
 
 rules:
-  # A host counts as available only while Omnigent reports it online and the inventory's slot
-  # count is not used up by sessions this tool started there and has not seen finish.
+  # A host counts as available while Omnigent reports it online. Hosts take any number of
+  # sessions: the fleet sets no per-host cap.
   - id: fallback_is_explicit
     rule: "every fallback is printed with its reason, and `--no-fallback` refuses instead"
   - id: managed_needs_admission
     rule: "the `managed` role is unavailable until managed sandboxes are admitted (docs/architecture.md)"
   - id: lost_connection_is_not_stopped
-    rule: "a session whose host went offline keeps its slot until its status says it ended or an operator releases it"
+    rule: "a session whose host went offline is not treated as stopped until its status says it ended"
   - id: restart_is_fresh
     rule: "a restarted job gets a new worktree; a previous patch is reused only after `git merge-base --is-ancestor <base> HEAD` holds on the new checkout"
   - id: private_data_never_free

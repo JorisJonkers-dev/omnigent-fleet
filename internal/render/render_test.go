@@ -2,6 +2,7 @@ package render
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,12 +105,7 @@ func TestBundlesFailOnAnUnknownRouteOrAnEndpointWithoutAHost(t *testing.T) {
 
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
-	h := policy.Host{Role: "desktop", Name: "d", Profiles: []string{"supervisor", "pi-read-only", "pi-paid-implement", "pi-free", "vibe", "opencode-zen-free"}}
-	body, err := HostConfig(p, h, HostOptions{Launchers: "/l"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := string(body)
+	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get OMNIGENT_GATEWAY_KEY", "default: vibe-api/mistral-medium"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
@@ -121,18 +117,13 @@ func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 }
 
 func TestAHostWithOnlyOpenCodeRoutesGetsAnEmptyConfig(t *testing.T) {
-	body, err := HostConfig(repoPolicy(t), policy.Host{Role: "laptop", Profiles: []string{"opencode-zen-free", "opencode-go"}}, HostOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := repoPolicy(t)
+	p.Profiles.Profiles = slices.DeleteFunc(p.Profiles.Profiles, func(pr policy.Profile) bool {
+		return !strings.HasPrefix(pr.ID, "opencode-")
+	})
+	body := HostConfig(p, policy.Host{Role: "laptop"}, HostOptions{})
 	if strings.Contains(string(body), "providers") || strings.Contains(string(body), "acp") || strings.Contains(string(body), "harness") {
 		t.Fatalf("config:\n%s", body)
-	}
-}
-
-func TestAHostConfigRefusesAnUnknownProfile(t *testing.T) {
-	if _, err := HostConfig(repoPolicy(t), policy.Host{Role: "x", Profiles: []string{"ghost"}}, HostOptions{}); err == nil {
-		t.Fatal("no error for an unknown profile")
 	}
 }
 
@@ -156,7 +147,7 @@ func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
 	other.ID, other.Harness = "aaa", "acp:aaa"
 	p.Routes.Routes = append(p.Routes.Routes, other)
 	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "aaa", Routes: []string{"aaa"}})
-	body, _ := HostConfig(p, policy.Host{Profiles: []string{"vibe", "aaa"}}, HostOptions{Launchers: "/l"})
+	body := HostConfig(p, policy.Host{}, HostOptions{Launchers: "/l"})
 	cfg := string(body)
 	if strings.Index(cfg, "name: aaa") > strings.Index(cfg, "name: vibe") {
 		t.Fatalf("acp agents not in name order:\n%s", cfg)

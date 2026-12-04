@@ -60,9 +60,9 @@ func newHarness(t *testing.T) *harness {
 	h.url = ts.URL
 	h.inv = h.write("inventory.yaml", `server: `+ts.URL+`
 hosts:
-  - {role: desktop, name: desk, host_id: d1, os: linux, sandbox: linux_bwrap, workspace_root: /w, slots: 1, profiles: [pi-read-only, pi-paid-implement]}
-  - {role: laptop, name: lap, host_id: l1, os: darwin, sandbox: darwin_seatbelt, workspace_root: /u, slots: 1, profiles: [pi-read-only, supervisor]}
-  - {role: managed, name: k3s, host_id: m1, sandbox: pod, slots: 1, profiles: [pi-free]}
+  - {role: desktop, name: desk, host_id: d1, os: linux, sandbox: linux_bwrap, workspace_root: /w}
+  - {role: laptop, name: lap, host_id: l1, os: darwin, sandbox: darwin_seatbelt, workspace_root: /u}
+  - {role: managed, name: k3s, host_id: m1, sandbox: pod}
 `)
 	return h
 }
@@ -134,7 +134,7 @@ func TestValidateReportsAValidPolicyFindingsAndLoadErrors(t *testing.T) {
 	if !strings.Contains(h.out.String(), "policy valid") {
 		t.Fatal(h.out.String())
 	}
-	bad := h.write("bad.yaml", "hosts:\n  - {role: desktop, os: linux, sandbox: linux_bwrap, workspace_root: rel, slots: 1}\n")
+	bad := h.write("bad.yaml", "hosts:\n  - {role: desktop, os: linux, sandbox: linux_bwrap, workspace_root: rel}\n")
 	h.expectErr("1 findings", "validate", "--policy", policyDir, "--inventory", bad)
 	if !strings.Contains(h.out.String(), "is not absolute") {
 		t.Fatal(h.out.String())
@@ -234,26 +234,13 @@ func TestPlanPrintsThePlacementAndItsReasons(t *testing.T) {
 	if !strings.HasPrefix(h.out.String(), "desktop\tdesk\td1\tfallback=false") {
 		t.Fatal(h.out.String())
 	}
-	h.expect(0, "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "short", "--profile", "pi-read-only", "--used", "laptop=1")
-	if !strings.HasPrefix(h.out.String(), "desktop") || !strings.Contains(h.errOut.String(), "laptop: all 1 slots in use") {
-		t.Fatalf("stdout %q stderr %q", h.out.String(), h.errOut.String())
-	}
-	h.expectErr("no host may take", "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "portable", "--profile", "pi-free")
+	h.expectErr("no host may take", "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "portable", "--profile", "pi-free", "--no-fallback")
 	h.expectErr("needs --inventory", "plan", "--policy", policyDir, "--kind", "heavy", "--profile", "pi-free")
 	h.expect(1, "plan", "--policy", h.dir, "--inventory", h.inv)
-	h.expectErr("--used takes ROLE=N", "plan", "--used", "laptop")
-	h.expect(1, "plan", "--used", "laptop=x")
-	h.expect(1, "plan", "--used", "laptop=-1")
 	noServer := h.write("noserver.yaml", "hosts: []\n")
 	h.expectErr("no server", "plan", "--policy", policyDir, "--inventory", noServer, "--kind", "heavy", "--profile", "pi-free")
 	delete(h.srv.answers, "GET /v1/hosts")
 	h.expectErr("404", "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-free")
-}
-
-func TestTheUsedFlagPrintsItsCounts(t *testing.T) {
-	if got := (usedFlag{"desktop": 2}).String(); got != "map[desktop:2]" {
-		t.Fatal(got)
-	}
 }
 
 func envelope(h *harness, readOnly bool) string {

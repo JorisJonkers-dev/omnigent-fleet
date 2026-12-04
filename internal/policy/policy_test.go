@@ -20,7 +20,7 @@ func writeFiles(t *testing.T, files map[string]string) string {
 
 const (
 	routesYAML    = "endpoints: {gateway: https://l.example/v1}\ngateway_credential: K\nroutes:\n  - {id: a, harness: pi, entitlement: e, pricing: metered, path: gateway, data_scope: any, status: enabled, models: [m], gateway: {model_prefix: a/}}\n"
-	profilesYAML  = "profiles:\n  - {id: p, routes: [a], access: read-only, network: inference, hosts: [desktop]}\n"
+	profilesYAML  = "profiles:\n  - {id: p, routes: [a], access: read-only, network: inference}\n"
 	placementYAML = "job_kinds:\n  heavy: {prefer: [desktop], fallback: [managed]}\nrules:\n  - {id: r, rule: text}\n"
 )
 

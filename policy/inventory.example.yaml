@@ -9,8 +9,6 @@ hosts:
     os: linux
     sandbox: linux_bwrap
     workspace_root: /home/worker/omnigent/workspaces
-    slots: 3
-    profiles: [supervisor, pi-read-only, pi-read-web, pi-paid-implement, pi-free, vibe, opencode-zen-free, opencode-go, opencode-go-free]
     always_on: true
   - role: laptop
     name: laptop-example
@@ -18,8 +16,6 @@ hosts:
     os: darwin
     sandbox: darwin_seatbelt
     workspace_root: /Users/worker/omnigent/workspaces
-    slots: 1
-    profiles: [supervisor, pi-read-only, pi-read-web, pi-paid-implement, pi-free, vibe, opencode-zen-free, opencode-go, opencode-go-free]
     always_on: false
   - role: managed
     name: k3s-sandbox
@@ -27,7 +23,5 @@ hosts:
     os: linux
     sandbox: pod
     workspace_root: ""          # a managed session clones its repository; no host path
-    slots: 2
-    profiles: [pi-read-only, pi-read-web, pi-paid-implement, pi-free]
     always_on: true
     enabled: false              # until managed sandboxes are admitted

@@ -77,7 +77,7 @@ func Validate(p Policy, inv *Inventory) []Finding {
 		}
 	}
 	if inv != nil {
-		checkInventory(p, *inv, add)
+		checkInventory(*inv, add)
 	}
 	return out
 }
@@ -181,11 +181,6 @@ func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
 	if !slices.Contains(vocab().networks, pr.Network) {
 		add(where, "unknown network %q", pr.Network)
 	}
-	for _, h := range pr.Hosts {
-		if !slices.Contains(vocab().roles, h) {
-			add(where, "unknown host role %q", h)
-		}
-	}
 	if len(pr.Routes) == 0 {
 		add(where, "names no route")
 		return
@@ -220,7 +215,7 @@ func checkProfileRoutes(p Policy, pr Profile, where string, add adder) Route {
 	return first
 }
 
-func checkInventory(p Policy, inv Inventory, add adder) {
+func checkInventory(inv Inventory, add adder) {
 	seen := map[string]bool{}
 	for _, h := range inv.Hosts {
 		where := "inventory/" + h.Role
@@ -228,21 +223,13 @@ func checkInventory(p Policy, inv Inventory, add adder) {
 			add(where, "duplicate host role")
 		}
 		seen[h.Role] = true
-		checkHost(p, h, where, add)
+		checkHost(h, where, add)
 	}
 }
 
-func checkHost(p Policy, h Host, where string, add adder) {
+func checkHost(h Host, where string, add adder) {
 	if !slices.Contains(vocab().roles, h.Role) {
 		add(where, "unknown host role")
-	}
-	if h.Slots < 1 {
-		add(where, "has no slots")
-	}
-	for _, id := range h.Profiles {
-		if _, ok := p.Profile(id); !ok {
-			add(where, "unknown profile %q", id)
-		}
 	}
 	if h.Role == "managed" {
 		if h.Sandbox != "pod" {

@@ -13,7 +13,7 @@
         │ desktop (NixOS)       │     │ laptop (macOS)        │
         │ omnigent host service │     │ omnigent host service │
         │ linux_bwrap sandbox   │     │ darwin_seatbelt       │
-        │ 3 slots, heavy jobs   │     │ 1 slot, short jobs    │
+        │ heavy jobs first      │     │ short jobs first      │
         └───────────────────────┘     └───────────────────────┘
 ```
 
@@ -37,7 +37,7 @@
 | Owner | Holds |
 |---|---|
 | This repository | Routes, profiles, placement, the generated bundles, host config, the server's Intent |
-| `omnigent-fleet-private` | The inventory: host names, host ids, workspace roots, slots |
+| `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots |
 | agent-kit | The client launchers (`claude-personal`, `vibe-acp`) and the Vibe home's gateway provider, the secret store reader `agent-kit-secret`, and the coordinator's profile: its skills, MCP servers, plugins and language servers |
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
 
@@ -124,7 +124,8 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
 | `portable` | managed | desktop, laptop |
 
 `omnifleet plan` prints the decision and the reason each host was passed over: not in the
-profile, not installed, not registered, offline, or out of slots. A fallback is always reported;
+inventory, disabled, not registered, or offline. Every host runs every profile and takes any
+number of sessions; the owner decides what to start where. A fallback is always reported;
 `--no-fallback` refuses instead. A host that loses its connection does not stop being used by
 the server's sessions. Placement only avoids it for new work.
 

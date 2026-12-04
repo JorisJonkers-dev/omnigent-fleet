@@ -37,16 +37,16 @@ func base() (Policy, Inventory) {
 			},
 		},
 		Profiles: Profiles{Profiles: []Profile{
-			{ID: "scout", Routes: []string{"paid", "paid2"}, Access: "read-only", Network: "inference", Hosts: []string{"desktop", "managed"}, Limits: Limits{MaxUSD: 1}},
-			{ID: "cheap", Routes: []string{"free"}, Access: "write-assigned", Network: "packages", Hosts: []string{"laptop"}},
-			{ID: "sup", Routes: []string{"coord"}, Access: "write-assigned", Network: "web", Hosts: []string{"laptop"}, Integration: true},
+			{ID: "scout", Routes: []string{"paid", "paid2"}, Access: "read-only", Network: "inference", Limits: Limits{MaxUSD: 1}},
+			{ID: "cheap", Routes: []string{"free"}, Access: "write-assigned", Network: "packages"},
+			{ID: "sup", Routes: []string{"coord"}, Access: "write-assigned", Network: "web", Integration: true},
 		}},
 		Placement: Placement{JobKinds: map[string]JobKind{"heavy": {Prefer: []string{"desktop"}, Fallback: []string{"managed"}}}},
 	}
 	inv := Inventory{Hosts: []Host{
-		{Role: "desktop", OS: "linux", Sandbox: "linux_bwrap", WorkspaceRoot: "/w", Slots: 2, Profiles: []string{"scout"}},
-		{Role: "laptop", OS: "darwin", Sandbox: "darwin_seatbelt", WorkspaceRoot: "/u", Slots: 1, Profiles: []string{"cheap", "sup"}},
-		{Role: "managed", Sandbox: "pod", Slots: 1, Profiles: []string{"scout"}},
+		{Role: "desktop", OS: "linux", Sandbox: "linux_bwrap", WorkspaceRoot: "/w"},
+		{Role: "laptop", OS: "darwin", Sandbox: "darwin_seatbelt", WorkspaceRoot: "/u"},
+		{Role: "managed", Sandbox: "pod"},
 	}}
 	return p, inv
 }
@@ -97,7 +97,6 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		}, "duplicate profile id"},
 		{"an unknown access", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Access = "rw" }, "unknown access"},
 		{"an unknown network", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Network = "lan" }, "unknown network"},
-		{"an unknown profile host role", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Hosts = []string{"phone"} }, "unknown host role"},
 		{"a profile with no routes", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = nil }, "names no route"},
 		{"a profile on an unknown route", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = []string{"paid", "gone"} }, "unknown route"},
 		{"a profile mixing pricing", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = []string{"paid", "zen"} }, "differs from"},
@@ -113,8 +112,6 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		}, "unknown host role"},
 		{"a duplicate inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts = append(inv.Hosts, inv.Hosts[0]) }, "duplicate host role"},
 		{"an unknown inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts[0].Role = "server" }, "unknown host role"},
-		{"a host with no slots", func(_ *Policy, inv *Inventory) { inv.Hosts[0].Slots = 0 }, "has no slots"},
-		{"a host with an unknown profile", func(_ *Policy, inv *Inventory) { inv.Hosts[0].Profiles = []string{"ghost"} }, "unknown profile"},
 		{"a managed host outside a pod", func(_ *Policy, inv *Inventory) { inv.Hosts[2].Sandbox = "linux_bwrap" }, "runs in a pod"},
 		{"an unknown host os", func(_ *Policy, inv *Inventory) { inv.Hosts[0].OS = "windows" }, `os "windows"`},
 		{"a host os on the wrong sandbox", func(_ *Policy, inv *Inventory) { inv.Hosts[1].Sandbox = "linux_bwrap" }, `os "darwin"`},

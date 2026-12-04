@@ -19,9 +19,6 @@ var ErrNoHost = errors.New("no host may take this job")
 type State struct {
 	// Online holds the Omnigent host ids the server reports connected.
 	Online map[string]bool
-	// Used counts, per host role, the sessions this tool started there that have not been seen
-	// to end. A host that went offline keeps its count: lost connection is not proof a job stopped.
-	Used map[string]int
 }
 
 // Request is one job to place.
@@ -55,7 +52,7 @@ func Decide(p policy.Policy, inv policy.Inventory, s State, req Request) (Decisi
 	var reasons []string
 	order := slices.Concat(kind.Prefer, kind.Fallback)
 	for i, role := range order {
-		h, why := eligible(inv, s, pr, role)
+		h, why := eligible(inv, s, role)
 		if why != "" {
 			reasons = append(reasons, role+": "+why)
 			continue
@@ -87,10 +84,7 @@ func privacy(p policy.Policy, pr policy.Profile, private bool) error {
 }
 
 // eligible returns the host of a role, or why it cannot take the job.
-func eligible(inv policy.Inventory, s State, pr policy.Profile, role string) (policy.Host, string) {
-	if !slices.Contains(pr.Hosts, role) {
-		return policy.Host{}, "profile " + pr.ID + " does not run here"
-	}
+func eligible(inv policy.Inventory, s State, role string) (policy.Host, string) {
 	i := slices.IndexFunc(inv.Hosts, func(h policy.Host) bool { return h.Role == role })
 	if i < 0 {
 		return policy.Host{}, "not in the inventory"
@@ -99,14 +93,10 @@ func eligible(inv policy.Inventory, s State, pr policy.Profile, role string) (po
 	switch {
 	case !h.IsEnabled():
 		return h, "disabled in the inventory"
-	case !slices.Contains(h.Profiles, pr.ID):
-		return h, "the inventory does not install profile " + pr.ID + " here"
 	case h.HostID == "":
 		return h, "not registered with the server yet"
 	case !s.Online[h.HostID]:
 		return h, "offline"
-	case s.Used[role] >= h.Slots:
-		return h, fmt.Sprintf("all %d slots in use", h.Slots)
 	}
 	return h, ""
 }

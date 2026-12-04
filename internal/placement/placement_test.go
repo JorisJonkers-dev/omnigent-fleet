@@ -16,19 +16,19 @@ func fixture() (policy.Policy, policy.Inventory, State) {
 			{ID: "free", DataScope: "public"},
 		}},
 		Profiles: policy.Profiles{Profiles: []policy.Profile{
-			{ID: "impl", Routes: []string{"paid"}, Hosts: []string{"desktop", "laptop", "managed"}},
-			{ID: "cheap", Routes: []string{"free"}, Hosts: []string{"desktop"}},
+			{ID: "impl", Routes: []string{"paid"}},
+			{ID: "cheap", Routes: []string{"free"}},
 		}},
 		Placement: policy.Placement{JobKinds: map[string]policy.JobKind{
 			"heavy": {Prefer: []string{"desktop"}, Fallback: []string{"laptop", "managed"}},
 		}},
 	}
 	inv := policy.Inventory{Hosts: []policy.Host{
-		{Role: "desktop", HostID: "d1", Slots: 2, Profiles: []string{"impl", "cheap"}},
-		{Role: "laptop", HostID: "l1", Slots: 1, Profiles: []string{"impl"}},
-		{Role: "managed", HostID: "m1", Slots: 1, Profiles: []string{"impl"}, Enabled: &off},
+		{Role: "desktop", HostID: "d1"},
+		{Role: "laptop", HostID: "l1"},
+		{Role: "managed", HostID: "m1", Enabled: &off},
 	}}
-	s := State{Online: map[string]bool{"d1": true, "l1": true}, Used: map[string]int{}}
+	s := State{Online: map[string]bool{"d1": true, "l1": true}}
 	return p, inv, s
 }
 
@@ -47,13 +47,8 @@ func TestEachReasonAHostIsPassedOverIsRecorded(t *testing.T) {
 		want   string
 	}{
 		{"offline", func(_ *policy.Policy, _ *policy.Inventory, s *State) { s.Online["d1"] = false }, "desktop: offline"},
-		{"slots used", func(_ *policy.Policy, _ *policy.Inventory, s *State) { s.Used["desktop"] = 2 }, "all 2 slots in use"},
 		{"not registered", func(_ *policy.Policy, inv *policy.Inventory, _ *State) { inv.Hosts[0].HostID = "" }, "not registered"},
-		{"profile not installed", func(_ *policy.Policy, inv *policy.Inventory, _ *State) { inv.Hosts[0].Profiles = nil }, "does not install"},
 		{"not in the inventory", func(_ *policy.Policy, inv *policy.Inventory, _ *State) { inv.Hosts = inv.Hosts[1:] }, "not in the inventory"},
-		{"profile not for the role", func(p *policy.Policy, _ *policy.Inventory, _ *State) {
-			p.Profiles.Profiles[0].Hosts = []string{"laptop"}
-		}, "does not run here"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

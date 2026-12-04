@@ -31,7 +31,7 @@ const usage = `omnifleet: the fleet's policy, bundles and dispatch for Omnigent.
   host-config --inventory FILE --role ROLE --launchers DIR
                                                          print a host's ~/.omnigent/config.yaml
   hosts       [--server URL]                             list connected hosts
-  plan        --inventory FILE --kind KIND --profile ID [--private] [--no-fallback] [--used ROLE=N]...
+  plan        --inventory FILE --kind KIND --profile ID [--private] [--no-fallback]
                                                          say where a job would run, and why
   dispatch    --inventory FILE --kind KIND --profile ID --envelope FILE [--private] [--no-fallback]
               [--repo-url URL] [--dry-run]                 place a job and start its session
@@ -225,7 +225,7 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 		return fmt.Errorf("no host with role %q", *role)
 	}
 	// A validated inventory names only declared profiles, so the render cannot fail here.
-	body, _ := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers})
+	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers})
 	_, _ = e.stdout.Write(body)
 	return nil
 }
@@ -263,37 +263,20 @@ func onlineWord(online *bool) string {
 	return "offline"
 }
 
-// usedFlag collects --used ROLE=N.
-type usedFlag map[string]int
-
-func (u usedFlag) String() string { return fmt.Sprint(map[string]int(u)) }
-
-func (u usedFlag) Set(v string) error {
-	role, n, ok := strings.Cut(v, "=")
-	count, err := strconv.Atoi(n)
-	if !ok || err != nil || count < 0 {
-		return fmt.Errorf("--used takes ROLE=N, not %q", v)
-	}
-	u[role] = count
-	return nil
-}
-
 type planFlags struct {
 	common
 	kind, profile string
 	private       bool
 	noFallback    bool
-	used          usedFlag
 }
 
 func parsePlan(name string, args []string, e env, extra func(*flag.FlagSet)) (planFlags, error) {
-	pf := planFlags{used: usedFlag{}}
+	pf := planFlags{}
 	fs := newFlags(name, e, &pf.common)
 	fs.StringVar(&pf.kind, "kind", "", "job kind: heavy, short or portable")
 	fs.StringVar(&pf.profile, "profile", "", "worker profile")
 	fs.BoolVar(&pf.private, "private", false, "the repository is private")
 	fs.BoolVar(&pf.noFallback, "no-fallback", false, "refuse rather than take a fallback")
-	fs.Var(pf.used, "used", "ROLE=N sessions already running on a role (repeatable)")
 	if extra != nil {
 		extra(fs)
 	}
@@ -322,7 +305,7 @@ func decide(ctx context.Context, pf planFlags, e env) (policy.Policy, *omniapi.C
 		// A host the server lists without a status is one it holds a connection for.
 		online[h.ID] = h.Online == nil || *h.Online
 	}
-	d, err := placement.Decide(p, *inv, placement.State{Online: online, Used: pf.used},
+	d, err := placement.Decide(p, *inv, placement.State{Online: online},
 		placement.Request{Kind: pf.kind, Profile: pf.profile, Private: pf.private, NoFallback: pf.noFallback})
 	for _, r := range d.Reasons {
 		_, _ = fmt.Fprintln(e.stderr, "placement:", r)

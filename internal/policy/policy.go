@@ -90,7 +90,6 @@ type Profile struct {
 	Routes      []string `yaml:"routes"`
 	Access      string   `yaml:"access"`
 	Network     string   `yaml:"network"`
-	Hosts       []string `yaml:"hosts"`
 	Tools       Tools    `yaml:"tools"`
 	Limits      Limits   `yaml:"limits"`
 	Integration bool     `yaml:"integration"`
@@ -116,16 +115,14 @@ type Placement struct {
 
 // Host is one machine of the inventory.
 type Host struct {
-	Role          string   `yaml:"role"`
-	Name          string   `yaml:"name"`
-	HostID        string   `yaml:"host_id"`
-	OS            string   `yaml:"os"`
-	Sandbox       string   `yaml:"sandbox"`
-	WorkspaceRoot string   `yaml:"workspace_root"`
-	Slots         int      `yaml:"slots"`
-	Profiles      []string `yaml:"profiles"`
-	AlwaysOn      bool     `yaml:"always_on"`
-	Enabled       *bool    `yaml:"enabled"`
+	Role          string `yaml:"role"`
+	Name          string `yaml:"name"`
+	HostID        string `yaml:"host_id"`
+	OS            string `yaml:"os"`
+	Sandbox       string `yaml:"sandbox"`
+	WorkspaceRoot string `yaml:"workspace_root"`
+	AlwaysOn      bool   `yaml:"always_on"`
+	Enabled       *bool  `yaml:"enabled"`
 }
 
 // IsEnabled reports whether the host takes jobs; an inventory entry is enabled unless it says not.

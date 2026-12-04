@@ -200,17 +200,13 @@ func (c *hostConfig) add(r policy.Route) {
 	}
 }
 
-// HostConfig renders the connected host's ~/.omnigent/config.yaml for the profiles it serves:
+// HostConfig renders the connected host's ~/.omnigent/config.yaml. Every host runs every profile:
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
-// when the host runs the coordinator.
-func HostConfig(p policy.Policy, h policy.Host, o HostOptions) ([]byte, error) {
+// for the coordinator.
+func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 	c := &hostConfig{p: p, launchers: o.Launchers, harness: map[string]any{}}
 	seen := map[string]bool{}
-	for _, id := range h.Profiles {
-		pr, ok := p.Profile(id)
-		if !ok {
-			return nil, fmt.Errorf("host %s: unknown profile %s", h.Role, id)
-		}
+	for _, pr := range p.Profiles.Profiles {
 		for _, rid := range pr.Routes {
 			if !seen[rid] {
 				seen[rid] = true
@@ -232,5 +228,5 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) ([]byte, error) {
 	}
 	body, _ := yaml.Marshal(doc) // maps of strings and lists always marshal
 	note := fmt.Sprintf("# host role %s (%s); merge into ~/.omnigent/config.yaml of the worker account\n", h.Role, h.Name)
-	return append([]byte(header+note), body...), nil
+	return append([]byte(header+note), body...)
 }
