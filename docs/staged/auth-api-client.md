@@ -4,7 +4,7 @@ The same shape as the `grimoire` client (auth-api#86): a confidential client tha
 
 - Client id `omnigent`; secret from `auth.clients.omnigent.secret`, with no fallback. Without a
   real secret the client is not registered at all.
-- Authentication methods `client_secret_basic` and `client_secret_post`; grants
+- Authentication methods `client_secret_basic` and `client_secret_post` (Omnigent uses post; it refuses basic); grants
   `authorization_code` and `refresh_token`.
 - Redirect URIs `https://omnigent.jorisjonkers.dev/auth/callback` and the `.test` equivalent.
   Nothing else: the desktop and mobile apps' callbacks go through the server
