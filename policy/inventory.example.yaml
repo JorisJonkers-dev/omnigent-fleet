@@ -1,0 +1,27 @@
+# The machine inventory's shape, with placeholder values. The real file lives in the private
+# repository JorisJonkers-dev/omnigent-fleet-private as inventory.yaml; pass it with
+# `--inventory <path>` or OMNIFLEET_INVENTORY. Nothing here is a credential.
+server: https://omnigent.example.org
+hosts:
+  - role: desktop
+    name: desktop-example       # the machine's hostname
+    host_id: ""                 # Omnigent's id, from `omnifleet hosts` once the host is registered
+    os: linux
+    sandbox: linux_bwrap
+    workspace_root: /home/worker/omnigent/workspaces
+    always_on: true
+  - role: laptop
+    name: laptop-example
+    host_id: ""
+    os: darwin
+    sandbox: darwin_seatbelt
+    workspace_root: /Users/worker/omnigent/workspaces
+    always_on: false
+  - role: managed
+    name: k3s-sandbox
+    host_id: ""
+    os: linux
+    sandbox: pod
+    workspace_root: ""          # a managed session clones its repository; no host path
+    always_on: true
+    enabled: false              # until managed sandboxes are admitted

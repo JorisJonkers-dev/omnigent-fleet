@@ -1,4 +1,4 @@
-module github.com/JorisJonkers-dev/template-go
+module github.com/JorisJonkers-dev/omnigent-fleet
 
 go 1.26.4
 
@@ -6,6 +6,8 @@ tool (
 	github.com/JorisJonkers-dev/go-commons/cmd/testlint
 	github.com/rillig/gobco
 )
+
+require gopkg.in/yaml.v3 v3.0.1
 
 require (
 	github.com/JorisJonkers-dev/go-commons v0.4.0 // indirect

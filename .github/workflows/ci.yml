@@ -27,7 +27,7 @@ jobs:
       # Every failure is reported, not only the first.
       fail-fast: false
       matrix:
-        task: [lint, gen:check, test, test:integration, build, secrets]
+        task: [lint, gen:check, test, test:integration, policy, build, secrets]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -40,6 +40,32 @@ jobs:
           TASK: ${{ matrix.task }}
         run: mise exec -- task "$TASK"
 
+  # deploy/omnigent.project.yml validates with the deploy-kit release publishing uses.
+  intent:
+    name: Project Intent
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read # the pinned deploy-kit installs from npm.pkg.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@jorisjonkers-dev'
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: true
+
+      - name: Validate the Project file
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: mise exec -- task intent
+
   # The image builds need the Docker daemon the runner has, so they are not a task.
   images:
     name: Image (${{ matrix.image }})
@@ -49,7 +75,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: template-go
+          - image: omnigent
             args: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,6 +132,11 @@ jobs:
           # shellcheck disable=SC2086 # ARGS is a list of options, split on purpose
           docker build --build-arg VERSION=ci $ARGS "${proxy_args[@]}" -t "$IMAGE:ci" .
 
+      - name: The image starts as deploy-kit runs it and answers /health
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: sh scripts/image-test.sh "$IMAGE:ci"
+
   # A skipped test whose quarantine ran out, names no issue, or lasts over 14 days fails the build
   # (workspace docs/testing-standards.md, section 7).
   quarantine:
@@ -130,7 +161,7 @@ jobs:
   pipeline-complete:
     name: Pipeline Complete
     if: ${{ always() }}
-    needs: [check, images, quarantine]
+    needs: [check, intent, images, quarantine]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

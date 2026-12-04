@@ -1,0 +1,8 @@
+{
+  "name": "omnigent-fleet-deploy-kit",
+  "private": true,
+  "description": "Pins the deploy-kit release CI validates deploy/omnigent.project.yml with: the estate's toolkit.yml version.",
+  "devDependencies": {
+    "@jorisjonkers-dev/deploy-kit": "1.13.1"
+  }
+}
