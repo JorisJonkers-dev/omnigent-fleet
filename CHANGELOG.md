@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.0...v0.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deploy:** leave PORT to the runtime profile ([#7](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/7)) ([bee98ee](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/bee98ee5c3ecc694f880d5c4fce0dad236e5df4a))
+
 ## 0.1.0 (2026-12-04)
 
 
