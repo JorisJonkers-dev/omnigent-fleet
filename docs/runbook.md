@@ -40,7 +40,7 @@ fix. Each step checks first, so re-run it after a fix:
 6. Both checks again, and the host list.
 
 Nothing in the bootstrap asks for a key. agent-kit setup provisions both, as it does on every
-workstation: it mints `OMNIGENT_GATEWAY_KEY` (this machine's gateway credential, route `omnigent`
+workstation: it mints `LITELLM_OMNIGENT_KEY` (this machine's gateway credential, route `omnigent`
 in agent-kit's registry) into the secret store, asking only for your auth.jorisjonkers.dev
 sign-in when it has to mint, and it writes the workstation's package proxy key to
 `~/.config/jorisjonkers/packages-token`. `hosts/secrets.sh` checks that both are there and notes
@@ -129,9 +129,9 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 
 ## 7. Rotate a credential
 
-- **Gateway credential** (`OMNIGENT_GATEWAY_KEY`): revoke it with agent-kit
+- **Gateway credential** (`LITELLM_OMNIGENT_KEY`): revoke it with agent-kit
   (`agent-kit-keys --table <agent-kit>/registry/generated/workstation-secrets.json revoke
-  OMNIGENT_GATEWAY_KEY`), then run agent-kit setup there, which mints a new one. Pi reads it per session through
+  LITELLM_OMNIGENT_KEY`), then run agent-kit setup there, which mints a new one. Pi reads it per session through
   `auth_command`, so no restart.
 - **OIDC client secret:** in the estate repository, `bootstrap/secrets.sh --only omnigent --rotate`.
   The cookie secret is never rotated by that script; write a new one to Vault by hand.
@@ -156,7 +156,7 @@ Project back to an earlier release with the estate rollback procedure.
 |---|---|
 | `plan` says `offline` | `omnigent host status` on the host; the service's log (`journalctl --user -u omnigent-host` or `~/Library/Logs`) |
 | `plan` says `not registered with the server yet` | The inventory's `host_id` is empty; see section 2 |
-| A Pi session fails on its first call | `agent-kit-secret get OMNIGENT_GATEWAY_KEY >/dev/null` |
+| A Pi session fails on its first call | `agent-kit-secret get LITELLM_OMNIGENT_KEY >/dev/null` |
 | An OpenCode session refuses to start | The installed OpenCode is outside the range in `hosts/versions.env` |
 | `drift` lists a bundle | Register it again (section 3) |
 | Sign-in loops | The redirect URI in auth-api must be exactly `https://omnigent.jorisjonkers.dev/auth/callback` |

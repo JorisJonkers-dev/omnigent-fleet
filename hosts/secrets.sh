@@ -6,7 +6,7 @@
 #
 #   sh hosts/secrets.sh     say what is missing and how to fix it; exit 1 when anything is
 #
-# - OMNIGENT_GATEWAY_KEY: this machine's LiteLLM key for the gateway routes. agent-kit setup mints
+# - LITELLM_OMNIGENT_KEY: this machine's LiteLLM key for the gateway routes. agent-kit setup mints
 #   it (registry route `omnigent`) and stores it in the secret store (agent-kit-secret).
 # - The package proxy key: the workstation key agent-kit setup writes to
 #   $XDG_CONFIG_HOME/jorisjonkers/packages-token (mode 0600). hosts/omnigent-fleet-host reads it.
@@ -25,10 +25,10 @@ command -v agent-kit-secret >/dev/null 2>&1 || {
 kit_root=${AGENT_KIT_ROOT:-$HOME/Projects/JorisJonkers-dev/agent-kit}
 setup="$kit_root/installer/setup-workstation.sh"
 
-if agent-kit-secret has OMNIGENT_GATEWAY_KEY >/dev/null 2>&1; then
-  ok "OMNIGENT_GATEWAY_KEY (this machine's gateway key) is in the secret store"
+if agent-kit-secret has LITELLM_OMNIGENT_KEY >/dev/null 2>&1; then
+  ok "LITELLM_OMNIGENT_KEY (this machine's gateway key) is in the secret store"
 else
-  need "OMNIGENT_GATEWAY_KEY (this machine's gateway key)" "$setup (it mints the key)"
+  need "LITELLM_OMNIGENT_KEY (this machine's gateway key)" "$setup (it mints the key)"
 fi
 
 token="${XDG_CONFIG_HOME:-$HOME/.config}/jorisjonkers/packages-token"

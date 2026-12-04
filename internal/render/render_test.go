@@ -250,7 +250,7 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get OMNIGENT_GATEWAY_KEY", "default: vibe-api/mistral-medium"} {
+	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: vibe-api/mistral-medium"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}

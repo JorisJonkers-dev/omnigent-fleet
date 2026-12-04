@@ -42,7 +42,7 @@
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
 
 No raw provider credential is in this repository, in a bundle, or in a host config. A host holds
-exactly one gateway credential, `OMNIGENT_GATEWAY_KEY`, in its secret store; its config names
+exactly one gateway credential, `LITELLM_OMNIGENT_KEY`, in its secret store; its config names
 only the command that reads it. Subscriptions hold none: they use their client's own sign-in.
 
 The gateway is a single Omnigent `providers` entry per host. A bundle pins no model: the gateway
@@ -129,10 +129,10 @@ sandbox as a read path (`runner.sandbox_grants`): workers read the pinned toolch
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
 configuration and binaries from their homes. The cost is slower first builds.
 
-Pi reaches the gateway with the host's one credential, `OMNIGENT_GATEWAY_KEY`, which holds only the
+Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 `vibe-api` access group: a Pi worker cannot reach a free model, whatever its prompt says. The
 fleet's free rungs run on OpenCode Zen. The package proxy key reaches workers as an environment
-value, read from the secret store by `omnigent-fleet-host` at each service start and never written
+value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
 into the service definition; it grants reads of public packages only.
 
 ## Placement

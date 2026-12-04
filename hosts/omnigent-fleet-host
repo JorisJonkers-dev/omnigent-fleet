@@ -10,7 +10,7 @@
 #   session cannot install.
 #
 # hosts/install.sh --apply copies this file to ~/.local/bin. The gateway key is not read here:
-# Omnigent's gateway provider runs `agent-kit-secret get OMNIGENT_GATEWAY_KEY` itself.
+# Omnigent's gateway provider runs `agent-kit-secret get LITELLM_OMNIGENT_KEY` itself.
 set -eu
 
 env_file="$HOME/.omnigent/worker.env"
