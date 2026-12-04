@@ -9,7 +9,7 @@ own.
 | Claude (personal) | Interactive `claude-personal`; gateway client `claude-personal` | `supervisor` on Claude Code, through the `claude-personal` launcher | unverified |
 | Vibe plans (personal and Study) | Gateway step `vibe-plan`, accounts `vibe-study` then `vibe`, chosen by the client | `vibe-*` profiles: Vibe over ACP (`vibe-acp`) on `litellm-vibe-cli`; the gateway balances both plans | unverified |
 | Mistral API (personal and Study) | OpenCode, gateway step `vibe-api`, accounts chosen by the client | Pi, model prefix `vibe-api/`; the gateway balances both accounts, each under its own cap | unverified |
-| Free pool | OpenCode, gateway step `free-proxy` | `free-*`: Pi, model prefix `free/`; public repositories only | unverified |
+| Free pool | OpenCode, gateway step `free-proxy` | disabled: the Pi gateway credential holds `vibe-api` only; free rungs run on OpenCode Zen | disabled |
 | OpenCode Zen free | OpenCode, gateway step `free-zen` | `opencode-zen-*`: OpenCode's own provider, `-free` ids only | unverified |
 | OpenCode Go | OpenCode through the gateway's key, step `go` | `opencode-go-*`: OpenCode's own Go sign-in | unverified |
 | OpenCode Go free offerings | none | `opencode-go-free`: disabled until each model's billing is verified | disabled |
@@ -37,7 +37,7 @@ Per entitlement, from the fastest to the most complete:
 1. **Stop dispatching** to the profile: leave it out of `dispatch` calls. Running sessions finish.
 2. **Stop a host:** `omnigent host disable` on that host stops its service. The legacy gateway
    still works there, because nothing of it was removed.
-3. **Revoke a machine's gateway credential** (`OMNIGENT_GATEWAY_KEY`). The legacy credentials
+3. **Revoke a machine's gateway credential** (`LITELLM_OMNIGENT_KEY`). The legacy credentials
    are separate, so the old routes keep working.
 4. **Remove the profile** from the host's inventory entry and rerun `hosts/install.sh --apply`.
 5. **Take the server down:** pause the `omnigent` Project with the estate rollback procedure.

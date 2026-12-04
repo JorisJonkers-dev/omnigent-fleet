@@ -1,0 +1,50 @@
+#!/bin/sh
+# The host service's entry point. `omnigent host enable` runs with OMNIGENT_WRAPPER_COMMAND set to
+# this script, so the service starts `omnigent-fleet-host host-service-entry ...` and this script
+# builds the worker environment at every start:
+#
+# - ~/.omnigent/worker.env: PATH with the mise shims first (written by hosts/install.sh).
+# - The package proxy settings, with the workstation's proxy key that agent-kit setup writes to
+#   $XDG_CONFIG_HOME/jorisjonkers/packages-token. Read at start, never written into the service
+#   definition. Without the key, workers start without the proxy settings and a *-implement
+#   session cannot install.
+#
+# hosts/install.sh --apply copies this file to ~/.local/bin. The gateway key is not read here:
+# Omnigent's gateway provider runs `agent-kit-secret get LITELLM_OMNIGENT_KEY` itself.
+set -eu
+
+env_file="$HOME/.omnigent/worker.env"
+if [ -f "$env_file" ]; then
+  set -a
+  # shellcheck disable=SC1090 # written by hosts/install.sh
+  . "$env_file"
+  set +a
+fi
+
+proxy=packages.jorisjonkers.dev
+token="${XDG_CONFIG_HOME:-$HOME/.config}/jorisjonkers/packages-token"
+if [ -s "$token" ] && key=$(tr -d '[:space:]' <"$token") && [ -n "$key" ]; then
+  # The proxy's gate takes `Authorization: Basic base64(packages:<key>)` or `Bearer <key>`
+  # (estate platform/packages/config/gate.yml). Sessions have a private home, so every setting
+  # travels in the environment rather than in a netrc or an npmrc.
+  basic="https://packages:$key@$proxy"
+  export GOPROXY="$basic/go"
+  export GOPRIVATE='github.com/JorisJonkers-dev/*'
+  export PIP_INDEX_URL="$basic/pypi/simple/"
+  export UV_DEFAULT_INDEX="$basic/pypi/simple/"
+  export PIP_RETRIES=9 UV_HTTP_RETRIES=8 UV_HTTP_TIMEOUT=60
+  export NPM_CONFIG_REGISTRY="$basic/npm/"
+  export CARGO_REGISTRIES_JORISJONKERS_PACKAGES_INDEX="sparse+https://$proxy/cargo/"
+  export CARGO_REGISTRIES_JORISJONKERS_PACKAGES_TOKEN="Bearer $key"
+  # As the estate's CI sets it up: Cargo sends a token only for a named registry, with the
+  # cargo:token provider, and crates.io is replaced by a source of the same name.
+  export CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS=cargo:token
+  export CARGO_SOURCE_CRATES_IO_REPLACE_WITH=jorisjonkers-packages
+  export CARGO_SOURCE_JORISJONKERS_PACKAGES_REGISTRY="sparse+https://$proxy/cargo/"
+  # Bundler's mirror setting has a name the shell cannot export; env passes it below.
+  exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$basic/gem/" omnigent "$@"
+else
+  echo "omnigent-fleet-host: no package proxy key at $token (run agent-kit setup); workers start without the package proxy" >&2
+fi
+
+exec omnigent "$@"

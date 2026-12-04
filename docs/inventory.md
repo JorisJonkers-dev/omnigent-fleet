@@ -11,7 +11,7 @@ Collected read-only on 2026-12-04. No secret values were read or recorded; only 
 | `litellm-vibe-cli` in the Vibe home | Vibe's gateway provider on agent-kit's existing Vibe credential; the `vibe` route uses it |
 | `agent-kit-secret get NAME` | Reads a credential from the macOS Keychain or libsecret; Pi's `auth_command` |
 | The coordinator's profile | Its skills, MCP servers, plugins and language servers are used as installed; the supervisor bundle inherits them |
-| The key registry | Where the fleet's gateway credentials are declared and issued ([staged/gateway-credentials.md](staged/gateway-credentials.md)) |
+| The key registry | Where the fleet's gateway credentials are declared and issued (agent-kit `registry/estate-tooling.yaml`, route `omnigent`: one `LITELLM_OMNIGENT_KEY` per machine, `vibe-api` only) |
 
 ## Lessons taken from agent-kit and the gateway
 

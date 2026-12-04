@@ -250,7 +250,7 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get OMNIGENT_GATEWAY_KEY", "default: vibe-api/mistral-medium"} {
+	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: vibe-api/mistral-medium"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
@@ -307,5 +307,14 @@ func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
 	cfg := string(body)
 	if strings.Index(cfg, "name: aaa") > strings.Index(cfg, "name: vibe") {
 		t.Fatalf("acp agents not in name order:\n%s", cfg)
+	}
+}
+
+func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
+	p := repoPolicy(t)
+	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "both", Routes: []string{"vibe-api", "free"}})
+	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if n := strings.Count(cfg, "kind: gateway"); n != 1 {
+		t.Errorf("%d gateway providers, want 1:\n%s", n, cfg)
 	}
 }

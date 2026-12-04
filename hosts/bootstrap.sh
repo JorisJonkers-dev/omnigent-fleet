@@ -8,12 +8,14 @@
 # Each step is safe to re-run: it checks first and changes only what is missing. It stops at the
 # first step it cannot finish and prints the fix. The steps:
 #   1. mise, which installs the pinned worker toolchains
-#   2. hosts/secrets.sh --set: the gateway key, the package proxy key, an OpenCode sign-in
+#   2. agent-kit setup (installer/setup-workstation.sh), which installs the clients and mints or
+#      writes every key this host needs, then hosts/secrets.sh to check them
 #   3. hosts/install.sh --apply: the pinned clients, the toolchains, ~/.omnigent/config.yaml and
 #      ~/.omnigent/worker.env
 #   4. omnigent login, in the browser
-#   5. omnigent host enable, started with worker.env loaded: the service keeps the environment it
-#      was enabled with, so that is how worker sessions get the toolchains on PATH
+#   5. omnigent host enable, through omnigent-fleet-host: the service starts that wrapper, which
+#      loads worker.env and the package proxy key at every start, so no key sits in the service
+#      definition
 #   6. both checks again, and the host id to record in the inventory
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,8 +55,18 @@ else
   command -v mise >/dev/null 2>&1 || { echo "bootstrap.sh: mise did not install; see https://mise.jdx.dev" >&2; exit 1; }
 fi
 
-step "2/6 secrets"
-sh "$here/secrets.sh" --set || {
+step "2/6 agent-kit setup and secrets"
+kit_root=${AGENT_KIT_ROOT:-$HOME/Projects/JorisJonkers-dev/agent-kit}
+[ -x "$kit_root/installer/setup-workstation.sh" ] || {
+  echo "bootstrap.sh: no agent-kit at $kit_root; clone it there or set AGENT_KIT_ROOT" >&2
+  exit 1
+}
+git -C "$kit_root" pull --ff-only --quiet || echo "bootstrap.sh: could not update $kit_root; using it as it is" >&2
+"$kit_root/installer/setup-workstation.sh" || {
+  echo "bootstrap.sh: agent-kit setup did not finish; fix what it reports and run this again" >&2
+  exit 1
+}
+sh "$here/secrets.sh" || {
   echo "bootstrap.sh: secrets are missing; fix the lines above and run this again" >&2
   exit 1
 }
@@ -72,12 +84,13 @@ omnigent login "$server"
 step "5/6 the host service"
 env_file="$HOME/.omnigent/worker.env"
 [ -f "$env_file" ] || { echo "bootstrap.sh: $env_file is missing; step 3 writes it" >&2; exit 1; }
+command -v omnigent-fleet-host >/dev/null 2>&1 || PATH="$HOME/.local/bin:$PATH"
 (
   set -a
   # shellcheck disable=SC1090 # written by install.sh
   . "$env_file"
   set +a
-  omnigent host enable --server "$server"
+  OMNIGENT_WRAPPER_COMMAND=omnigent-fleet-host omnigent host enable --server "$server"
 )
 
 step "6/6 check"

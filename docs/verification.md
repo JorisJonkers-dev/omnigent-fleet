@@ -93,10 +93,12 @@ meter again. List the model only when the meter did not move.
   bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
   host service's environment is what `omnigent host enable` captured. Check in phase 3.
 
-- The package proxy needs an API key on every request. Each host needs the fleet's key
-  (`PACKAGES_KEY_FLEET`, [staged/packages-fleet-key.md](staged/packages-fleet-key.md)) and the
-  package managers' settings in the host service's environment, before `*-implement` can install
-  anything.
+- The package proxy needs an API key on every request. Each host uses the workstation key agent-kit
+  setup writes (`~/.config/jorisjonkers/packages-token`), and
+  `omnigent-fleet-host` puts the Go, PyPI, npm, Cargo and RubyGems settings in the service's
+  environment at each start. Check in phase 3 that a `*-implement` session installs one package of
+  each. Gradle and Maven are not covered: their proxy settings live in files the private session
+  home does not have, so a Kotlin build's dependencies do not resolve yet.
 - OpenCode 2.4.4 is installed; Omnigent 0.24.0 accepts `>=2.0.18,<2.1.0`. Either pin OpenCode
   2.0.x on the hosts, or wait for an Omnigent release that accepts 2.4.
 - Not yet confirmed against the running system: that Pi sends a bundle's full model id

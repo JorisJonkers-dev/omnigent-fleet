@@ -31,25 +31,31 @@ sh hosts/bootstrap.sh --role desktop --inventory "$inv"
 fix. Each step checks first, so re-run it after a fix:
 
 1. mise, installed when missing.
-2. `hosts/secrets.sh --set`.
+2. agent-kit setup (`installer/setup-workstation.sh` in your agent-kit clone, pulled first), then
+   `hosts/secrets.sh` to check what it provisioned.
 3. `hosts/install.sh --apply`: the pinned clients, the toolchains, `~/.omnigent/config.yaml` and
    `~/.omnigent/worker.env`.
 4. `omnigent login`, in the browser.
-5. `omnigent host enable`, started with `worker.env` loaded.
+5. `omnigent host enable`, through `omnigent-fleet-host`.
 6. Both checks again, and the host list.
 
-`hosts/secrets.sh` checks what your account's secret store holds: `OMNIGENT_GATEWAY_KEY`
-(this machine's gateway credential) and `PACKAGES_KEY_FLEET` (the package proxy key, copied from
-Vault when the vault CLI is signed in), and that OpenCode has a sign-in. With `--set` it asks for
-each missing value without echoing it and stores it with `agent-kit-secret put`; values are never
-printed.
+Nothing in the bootstrap asks for a key. agent-kit setup provisions both, as it does on every
+workstation: it mints `LITELLM_OMNIGENT_KEY` (this machine's gateway credential, route `omnigent`
+in agent-kit's registry) into the secret store, asking only for your auth.jorisjonkers.dev
+sign-in when it has to mint, and it writes the workstation's package proxy key to
+`~/.config/jorisjonkers/packages-token`. `hosts/secrets.sh` checks that both are there and notes
+when OpenCode has no sign-in (only the `opencode-go` route needs one); values are never printed.
 
 With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
 writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
 first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
-session home. `omnigent host enable` writes the environment it was started with into the
-service (a systemd user unit on Linux, a LaunchAgent on macOS), which is why step 5 loads the file
-first. After a change to `worker.env`, run step 5 again.
+session home. It also copies `hosts/omnigent-fleet-host` to `~/.local/bin`. Step 5 enables the
+service (a systemd user unit on Linux, a LaunchAgent on macOS) with `OMNIGENT_WRAPPER_COMMAND`
+naming that wrapper, so the service starts through it: at every start it loads `worker.env` and
+reads the package proxy key from `~/.config/jorisjonkers/packages-token` into the package
+managers' settings. No key is
+written into the service definition. A change to `worker.env` takes effect at the next service
+start.
 
 The service runs while you are logged in: the host's secrets live in the login Keychain or the
 Secret Service, which unlock at login. Both hosts are `always_on: false`, and placement falls back
@@ -123,8 +129,9 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 
 ## 7. Rotate a credential
 
-- **Gateway credential** (`OMNIGENT_GATEWAY_KEY`): the owner issues a new one for that machine,
-  then `sh hosts/secrets.sh --set --rotate` there. Pi reads it per session through
+- **Gateway credential** (`LITELLM_OMNIGENT_KEY`): revoke it with agent-kit
+  (`agent-kit-keys --table <agent-kit>/registry/generated/workstation-secrets.json revoke
+  LITELLM_OMNIGENT_KEY`), then run agent-kit setup there, which mints a new one. Pi reads it per session through
   `auth_command`, so no restart.
 - **OIDC client secret:** in the estate repository, `bootstrap/secrets.sh --only omnigent --rotate`.
   The cookie secret is never rotated by that script; write a new one to Vault by hand.
@@ -149,7 +156,7 @@ Project back to an earlier release with the estate rollback procedure.
 |---|---|
 | `plan` says `offline` | `omnigent host status` on the host; the service's log (`journalctl --user -u omnigent-host` or `~/Library/Logs`) |
 | `plan` says `not registered with the server yet` | The inventory's `host_id` is empty; see section 2 |
-| A Pi session fails on its first call | `agent-kit-secret get OMNIGENT_GATEWAY_KEY >/dev/null` |
+| A Pi session fails on its first call | `agent-kit-secret get LITELLM_OMNIGENT_KEY >/dev/null` |
 | An OpenCode session refuses to start | The installed OpenCode is outside the range in `hosts/versions.env` |
 | `drift` lists a bundle | Register it again (section 3) |
 | Sign-in loops | The redirect URI in auth-api must be exactly `https://omnigent.jorisjonkers.dev/auth/callback` |

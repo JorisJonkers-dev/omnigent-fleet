@@ -25,7 +25,7 @@ endpoints:
 # Each host holds one gateway credential under this secret-store name, reaching exactly the
 # gateway routes below and nothing that bills beyond them. The gateway enforces each account's
 # cap, so separate credentials per route add secrets without adding a limit.
-gateway_credential: OMNIGENT_GATEWAY_KEY
+gateway_credential: LITELLM_OMNIGENT_KEY
 
 routes:
   - id: claude-personal
@@ -86,7 +86,10 @@ routes:
     default_model: glm-5.3-flash
     # Free providers may keep prompts.
     data_scope: public
-    status: unverified
+    # Disabled: a host's Pi workers have one gateway credential, and agent-kit's registry lets no
+    # key hold the public-only `free` group next to the private `vibe-api` one. The fleet's free
+    # rungs run on OpenCode Zen instead.
+    status: disabled
     legacy: { harness: opencode, selection: "model-gateway step free-proxy" }
 
   - id: opencode-zen
