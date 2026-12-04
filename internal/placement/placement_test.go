@@ -86,10 +86,16 @@ func TestNoFallbackRefusesInsteadOfFallingBack(t *testing.T) {
 	}
 }
 
-func TestAPrivateRepositoryNeverGetsAPublicOnlyProfile(t *testing.T) {
+func TestAPrivateRepositoryIsRefusedOnlyWhenEveryRouteIsPublicOnly(t *testing.T) {
 	p, inv, s := fixture()
 	if _, err := Decide(p, inv, s, Request{Kind: "heavy", Profile: "cheap", Private: true}); err == nil {
-		t.Fatal("a private job got a free profile")
+		t.Fatal("a private job got a public-only profile")
+	}
+	// One route that may serve private data is enough: the model chosen per dispatch enforces
+	// the rest.
+	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "mixed", Routes: []string{"paid", "free"}})
+	if d, err := Decide(p, inv, s, Request{Kind: "heavy", Profile: "mixed", Private: true}); err != nil || d.Host.Role != "desktop" {
+		t.Fatalf("decision = %+v, err = %v", d, err)
 	}
 	if d, err := Decide(p, inv, s, Request{Kind: "heavy", Profile: "impl", Private: true}); err != nil || d.Host.Role != "desktop" {
 		t.Fatalf("decision = %+v, err = %v", d, err)

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/policy"
 )
@@ -70,17 +71,22 @@ func Decide(p policy.Policy, inv policy.Inventory, s State, req Request) (Decisi
 	return Decision{Reasons: reasons}, ErrNoHost
 }
 
-// privacy refuses a public-only profile for a private repository.
+// privacy refuses a profile whose every route is public-only for a private repository. A profile
+// with at least one route that may serve private data may be placed; the model chosen per
+// dispatch enforces the rest.
 func privacy(p policy.Policy, pr policy.Profile, private bool) error {
 	if !private {
 		return nil
 	}
+	var public []string
 	for _, id := range pr.Routes {
 		if r, _ := p.Route(id); r.DataScope == "public" {
-			return fmt.Errorf("profile %s sends prompts to public-only route %s; a private repository never gets it", pr.ID, id)
+			public = append(public, id)
+		} else {
+			return nil
 		}
 	}
-	return nil
+	return fmt.Errorf("profile %s sends prompts to public-only routes %s; a private repository never gets it", pr.ID, strings.Join(public, ", "))
 }
 
 // eligible returns the host of a role, or why it cannot take the job.

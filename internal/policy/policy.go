@@ -85,11 +85,85 @@ type Profile struct {
 	Network     string   `yaml:"network"`
 	Tools       Tools    `yaml:"tools"`
 	Integration bool     `yaml:"integration"`
+	// Role is the worker role a generated profile was made from; empty for a declared profile.
+	Role string `yaml:"-"`
 }
 
-// Profiles is policy/profiles.yaml.
+// Role is one kind of worker job: what it may touch and reach, whatever route runs it.
+type Role struct {
+	ID          string `yaml:"id"`
+	Description string `yaml:"description"`
+	Access      string `yaml:"access"`
+	Network     string `yaml:"network"`
+}
+
+// WorkerHarness is one harness workers run on, with the short id its profiles are named by.
+type WorkerHarness struct {
+	ID      string `yaml:"id"`
+	Harness string `yaml:"harness"`
+}
+
+// Profiles is policy/profiles.yaml: the declared profiles, the worker roles that every worker
+// harness runs, and the worker harnesses themselves.
 type Profiles struct {
-	Profiles []Profile `yaml:"profiles"`
+	Profiles        []Profile       `yaml:"profiles"`
+	Roles           []Role          `yaml:"roles"`
+	WorkerHarnesses []WorkerHarness `yaml:"worker_harnesses"`
+}
+
+// Family is a line of models, named by a shape rather than a version: the newest id the live
+// catalog lists under Vendor that matches one of its Match globs is the model of the family.
+type Family struct {
+	Vendor string   `yaml:"vendor"`
+	Match  []string `yaml:"match"`
+}
+
+// Rung is one route a role prefers for a family of models, and the effort to ask for. Effort is
+// empty when the harness's own default is wanted.
+type Rung struct {
+	Route  string `yaml:"route"`
+	Family string `yaml:"family"`
+	Effort string `yaml:"effort"`
+}
+
+// Chains is policy/chains.yaml: the model families, and each role's rungs in preference order.
+// No entry names a model id, so a new release of a family needs no policy change.
+type Chains struct {
+	Families map[string]Family `yaml:"families"`
+	Chains   map[string][]Rung `yaml:"chains"`
+}
+
+// Expand appends one generated profile per worker harness and role, named `<harness>-<role>`.
+// A profile's routes are every route of its harness that is not disabled, in file order, so a
+// profile carries no model: dispatch chooses one, per job.
+func (p *Policy) Expand() {
+	for _, wh := range p.Profiles.WorkerHarnesses {
+		routes := p.harnessRoutes(wh.Harness)
+		if len(routes) == 0 {
+			continue // validation reports a harness no route uses
+		}
+		for _, role := range p.Profiles.Roles {
+			p.Profiles.Profiles = append(p.Profiles.Profiles, Profile{
+				ID:          wh.ID + "-" + role.ID,
+				Description: role.Description + " On harness " + wh.ID + ".",
+				Routes:      routes,
+				Access:      role.Access,
+				Network:     role.Network,
+				Role:        role.ID,
+			})
+		}
+	}
+}
+
+// harnessRoutes returns the id of every route of a harness that is not disabled, in file order.
+func (p *Policy) harnessRoutes(harness string) []string {
+	var ids []string
+	for _, r := range p.Routes.Routes {
+		if r.Harness == harness && r.Status != "disabled" {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids
 }
 
 // JobKind is where one kind of job prefers to run, and where it may go instead.
@@ -113,8 +187,12 @@ type Host struct {
 	OS            string `yaml:"os"`
 	Sandbox       string `yaml:"sandbox"`
 	WorkspaceRoot string `yaml:"workspace_root"`
-	AlwaysOn      bool   `yaml:"always_on"`
-	Enabled       *bool  `yaml:"enabled"`
+	// ToolsRoot is where mise installs the worker toolchains. Every sandbox the host runs
+	// receives it as a read path, so a worker may run the toolchains but write only in its
+	// workspace (render.HostConfig).
+	ToolsRoot string `yaml:"tools_root"`
+	AlwaysOn  bool   `yaml:"always_on"`
+	Enabled   *bool  `yaml:"enabled"`
 }
 
 // IsEnabled reports whether the host takes jobs; an inventory entry is enabled unless it says not.
@@ -132,6 +210,7 @@ type Inventory struct {
 type Policy struct {
 	Routes    Routes
 	Profiles  Profiles
+	Chains    Chains
 	Placement Placement
 }
 
@@ -155,7 +234,7 @@ func (p Policy) Profile(id string) (Profile, bool) {
 	return Profile{}, false
 }
 
-// Load reads routes.yaml, profiles.yaml and placement.yaml from dir.
+// Load reads routes.yaml, profiles.yaml, chains.yaml and placement.yaml from dir.
 func Load(dir string) (Policy, error) {
 	var p Policy
 	if err := decodeFile(filepath.Join(dir, "routes.yaml"), &p.Routes); err != nil {
@@ -164,9 +243,13 @@ func Load(dir string) (Policy, error) {
 	if err := decodeFile(filepath.Join(dir, "profiles.yaml"), &p.Profiles); err != nil {
 		return Policy{}, err
 	}
+	if err := decodeFile(filepath.Join(dir, "chains.yaml"), &p.Chains); err != nil {
+		return Policy{}, err
+	}
 	if err := decodeFile(filepath.Join(dir, "placement.yaml"), &p.Placement); err != nil {
 		return Policy{}, err
 	}
+	p.Expand()
 	return p, nil
 }
 

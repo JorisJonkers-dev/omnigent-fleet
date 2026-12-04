@@ -96,8 +96,8 @@ routes:
     pricing: free
     path: native
     native: { endpoint: opencode, provider: opencode }
-    # Only ids OpenCode labels `-free` (`opencode models`, 2026-12-04). Zen bills its other models,
-    # so the bundle pins the model and no other id is listed.
+    # Only ids OpenCode labels `-free` (`opencode models`, 2026-12-04). Zen bills its other
+    # models, so no other id is listed.
     models: [deepseek-v4.1-flash-free, mimo-v2.6-flash-free, hy4-flash-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free, flint-40b-free]
     default_model: deepseek-v4.1-flash-free
     data_scope: public

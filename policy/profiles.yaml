@@ -1,8 +1,10 @@
 # Worker profiles: what a worker may do, independent of which entitlement pays for it.
 #
-# A profile names its routes in preference order. Every route of a profile has the same harness,
-# pricing and data scope, so moving to the next route never changes who pays, what runs, or what
-# data may be sent. Validation refuses a mix.
+# Worker profiles are generated: every harness in `worker_harnesses` runs every role in `roles`,
+# as the profile `<harness>-<role>` (for example `opencode-implement`). The role sets what the
+# worker may touch and reach; the harness sets how the model is reached, and a profile's routes
+# are that harness's routes that are not disabled. No profile pins a model: dispatch chooses one,
+# per job. `profiles` holds only what is not a role on a harness: the coordinator.
 #
 # `access` and `network` are enforced at the OS boundary by Omnigent's sandbox on a connected
 # host (linux_bwrap on the desktop, darwin_seatbelt on the laptop) and by the pod on a managed
@@ -13,6 +15,10 @@
 #   network  inference: only the route's model endpoint
 #            web: any public host (research)
 #            packages: the model endpoint plus the package proxy and GitHub reads
+#
+# Implementers get no open web: a worker that can write and reach any host can be steered by one
+# page into sending private code anywhere. When an implementer needs documentation, it reports
+# that, and the coordinator sends a research worker.
 #
 # No profile works on employer repositories: the fleet runs on self-hosted infrastructure.
 
@@ -28,53 +34,29 @@ profiles:
       inherit_native_profile: true
     integration: true
 
-  - id: pi-read-only
-    description: Scout on the metered Mistral API. Inventory, evidence from config and logs, test location, read-only checks.
-    routes: [vibe-api]
+roles:
+  - id: scout
+    description: Read-only scout. Inventory, evidence from code, config and logs, test location.
     access: read-only
     network: inference
-
-  - id: pi-read-web
-    description: Scout with public web access, for research that needs documentation or release notes.
-    routes: [vibe-api]
+  - id: research
+    description: Read-only researcher with public web access, for documentation, release notes and prior art.
+    access: read-only
+    network: web
+  - id: implement
+    description: Implementer for a scoped change with named paths and checks, using the package proxy.
+    access: write-assigned
+    network: packages
+  - id: critique
+    description: Independent read-only reviewer. Checks a diff against its spec and verifies claims on the web.
     access: read-only
     network: web
 
-  - id: pi-paid-implement
-    description: Implementer on the metered Mistral API, for well-scoped changes with a named verifier.
-    routes: [vibe-api]
-    access: write-assigned
-    network: packages
-    tools:
-      # Language servers the worker may start: the binaries the host already has on PATH.
-      lsp: [gopls, rust-analyzer, typescript-language-server]
-
-  - id: pi-free
-    description: Implementer or reviewer on the general free pool. Public repositories only.
-    routes: [free]
-    access: write-assigned
-    network: packages
-
-  - id: vibe
-    description: Implementer on the Vibe plans, through Vibe itself.
-    routes: [vibe]
-    access: write-assigned
-    network: packages
-
-  - id: opencode-zen-free
-    description: Implementer or reviewer on OpenCode Zen's free models. Public repositories only.
-    routes: [opencode-zen]
-    access: write-assigned
-    network: packages
-
-  - id: opencode-go
-    description: Implementer on the OpenCode Go subscription.
-    routes: [opencode-go]
-    access: write-assigned
-    network: packages
-
-  - id: opencode-go-free
-    description: Implementer on OpenCode Go offerings verified not to count against the subscription.
-    routes: [opencode-go-free]
-    access: write-assigned
-    network: packages
+# Every harness a worker may run on, with the short id its profiles are named by. A profile's
+# routes are every route of the harness that is not `disabled`, in file order: `opencode` joins
+# `opencode-go-free` once one of its offerings is verified; `pi` gains `local` once its model
+# server is back; Claude workers join once a sandboxed Claude session keeps its sign-in.
+worker_harnesses:
+  - {id: pi, harness: pi}
+  - {id: opencode, harness: opencode-native}
+  - {id: vibe, harness: "acp:vibe"}

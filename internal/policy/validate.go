@@ -2,6 +2,7 @@ package policy
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ func (f Finding) String() string {
 
 // vocabulary is the set of values each enumerated field may take.
 type vocabulary struct {
-	pricings, statuses, scopes, claims, accesses, networks, roles, harnesses []string
+	pricings, statuses, scopes, claims, accesses, networks, roles, harnesses, efforts []string
 	// costlessPrefixes are the gateway prefixes that never bill: the free pool and the private
 	// local server.
 	costlessPrefixes []string
@@ -35,6 +36,7 @@ func vocab() vocabulary {
 		networks:         []string{"inference", "web", "packages"},
 		roles:            []string{"desktop", "laptop", "managed"},
 		harnesses:        []string{"claude-native", "pi", "opencode-native"},
+		efforts:          []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"},
 		costlessPrefixes: []string{"free/", "local/"},
 	}
 }
@@ -69,6 +71,8 @@ func Validate(p Policy, inv *Inventory) []Finding {
 	for _, pr := range p.Profiles.Profiles {
 		checkProfile(p, pr, profileIDs, add)
 	}
+	checkRoles(p, add)
+	checkChains(p, add)
 	for name, kind := range p.Placement.JobKinds {
 		for _, role := range slices.Concat(kind.Prefer, kind.Fallback) {
 			if !slices.Contains(vocab().roles, role) {
@@ -185,14 +189,18 @@ func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
 		add(where, "names no route")
 		return
 	}
+	if pr.Access == "write-assigned" && pr.Network == "web" && !pr.Integration {
+		add(where, "write access with the open web: a worker that can write and reach any host can be steered by one page")
+	}
 	first := checkProfileRoutes(p, pr, where, add)
 	if pr.Integration != (first.Harness == "claude-native") {
 		add(where, "only the coordinator's claude-native profile integrates, and it always does")
 	}
 }
 
-// checkProfileRoutes checks that every route of a profile shares the first one's pricing, data
-// scope and harness, and returns the first route.
+// checkProfileRoutes checks that every route of a profile exists and shares the first one's
+// harness, and returns the first route. Pricing and data scope may differ: the profile carries
+// routes of mixed scope, and the model chosen per dispatch decides what may be sent.
 func checkProfileRoutes(p Policy, pr Profile, where string, add adder) Route {
 	var first Route
 	for i, id := range pr.Routes {
@@ -203,10 +211,11 @@ func checkProfileRoutes(p Policy, pr Profile, where string, add adder) Route {
 		}
 		if i == 0 {
 			first = r
+			continue
 		}
-		// Moving down a profile's routes never changes who pays or what data may be sent.
-		if r.Pricing != first.Pricing || r.DataScope != first.DataScope || r.Harness != first.Harness {
-			add(where, "route %q differs from %q in pricing, data scope or harness", id, first.ID)
+		// A profile is one executor shape, so its routes all run on the same harness.
+		if r.Harness != first.Harness {
+			add(where, "route %q is on harness %q, but %q is on %q", id, r.Harness, first.ID, first.Harness)
 		}
 	}
 	return first
@@ -240,4 +249,94 @@ func checkHost(h Host, where string, add adder) {
 	if !path.IsAbs(h.WorkspaceRoot) {
 		add(where, "workspace_root %q is not absolute", h.WorkspaceRoot)
 	}
+	if !path.IsAbs(h.ToolsRoot) {
+		add(where, "tools_root %q is not absolute", h.ToolsRoot)
+	}
+}
+
+// checkRoles holds the worker roles and the worker harnesses to each other: role ids and worker
+// harness ids are unique, and every worker harness has at least one route that is not disabled.
+func checkRoles(p Policy, add adder) {
+	roles := map[string]bool{}
+	for _, role := range p.Profiles.Roles {
+		if roles[role.ID] {
+			add("roles/"+role.ID, "duplicate role id")
+		}
+		roles[role.ID] = true
+	}
+	checkWorkerHarnesses(p, add)
+}
+
+// checkWorkerHarnesses reports a duplicate worker harness id, and a worker harness that no
+// enabled-or-unverified route runs on.
+func checkWorkerHarnesses(p Policy, add adder) {
+	seen := map[string]bool{}
+	for _, wh := range p.Profiles.WorkerHarnesses {
+		where := "worker_harnesses/" + wh.ID
+		if seen[wh.ID] {
+			add(where, "duplicate worker harness id")
+		}
+		seen[wh.ID] = true
+		if !p.harnessHasRoute(wh.Harness) {
+			add(where, "no route uses harness %q", wh.Harness)
+		}
+	}
+}
+
+// checkChains holds each family and each role's chain to the rest of the policy: a chain names a
+// declared role, and every rung names a route and a family the policy declares.
+func checkChains(p Policy, add adder) {
+	for _, name := range slices.Sorted(maps.Keys(p.Chains.Families)) {
+		checkFamily(name, p.Chains.Families[name], add)
+	}
+	for _, role := range slices.Sorted(maps.Keys(p.Chains.Chains)) {
+		checkChain(p, role, p.Chains.Chains[role], add)
+	}
+}
+
+// checkFamily reports a family that could never match a model, or could never be matched: a
+// pattern that is not a glob matches nothing, and an empty vendor names no catalog.
+func checkFamily(name string, f Family, add adder) {
+	where := "family/" + name
+	if f.Vendor == "" {
+		add(where, "names no vendor")
+	}
+	if len(f.Match) == 0 {
+		add(where, "names no match")
+	}
+	for _, pattern := range f.Match {
+		if _, err := path.Match(pattern, "probe"); err != nil {
+			add(where, "match %q is not a glob", pattern)
+		}
+	}
+}
+
+// checkChain reports a chain without a role to run it, and a rung on a route, a family or an
+// effort the policy does not declare.
+func checkChain(p Policy, role string, rungs []Rung, add adder) {
+	where := "chain/" + role
+	if !slices.ContainsFunc(p.Profiles.Roles, func(r Role) bool { return r.ID == role }) {
+		add(where, "a chain for an unknown role")
+	}
+	for _, rung := range rungs {
+		if _, ok := p.Route(rung.Route); !ok {
+			add(where, "a rung on unknown route %q", rung.Route)
+		}
+		if _, ok := p.Chains.Families[rung.Family]; !ok {
+			add(where, "a rung names unknown family %q", rung.Family)
+		}
+		if rung.Effort != "" && !slices.Contains(vocab().efforts, rung.Effort) {
+			add(where, "unknown effort %q", rung.Effort)
+		}
+	}
+}
+
+// harnessHasRoute reports whether at least one route that is not disabled runs on the harness.
+func (p Policy) harnessHasRoute(harness string) bool {
+	for _, r := range p.Routes.Routes {
+		if r.Harness == harness && r.Status != "disabled" {
+			return true
+		}
+	}
+	return false
 }

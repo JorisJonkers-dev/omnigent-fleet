@@ -7,11 +7,11 @@ own.
 | Entitlement | Today | In the fleet | Status |
 |---|---|---|---|
 | Claude (personal) | Interactive `claude-personal`; gateway client `claude-personal` | `supervisor` on Claude Code, through the `claude-personal` launcher | unverified |
-| Vibe plans (personal and Study) | Gateway step `vibe-plan`, accounts `vibe-study` then `vibe`, chosen by the client | `vibe` profile: Vibe over ACP (`vibe-acp`) on `litellm-vibe-cli`; the gateway balances both plans | unverified |
+| Vibe plans (personal and Study) | Gateway step `vibe-plan`, accounts `vibe-study` then `vibe`, chosen by the client | `vibe-*` profiles: Vibe over ACP (`vibe-acp`) on `litellm-vibe-cli`; the gateway balances both plans | unverified |
 | Mistral API (personal and Study) | OpenCode, gateway step `vibe-api`, accounts chosen by the client | Pi, model prefix `vibe-api/`; the gateway balances both accounts, each under its own cap | unverified |
-| Free pool | OpenCode, gateway step `free-proxy` | `pi-free`: Pi, model prefix `free/`; public repositories only | unverified |
-| OpenCode Zen free | OpenCode, gateway step `free-zen` | `opencode-zen-free`: OpenCode's own provider, `-free` ids only | unverified |
-| OpenCode Go | OpenCode through the gateway's key, step `go` | `opencode-go`: OpenCode's own Go sign-in | unverified |
+| Free pool | OpenCode, gateway step `free-proxy` | `free-*`: Pi, model prefix `free/`; public repositories only | unverified |
+| OpenCode Zen free | OpenCode, gateway step `free-zen` | `opencode-zen-*`: OpenCode's own provider, `-free` ids only | unverified |
+| OpenCode Go | OpenCode through the gateway's key, step `go` | `opencode-go-*`: OpenCode's own Go sign-in | unverified |
 | OpenCode Go free offerings | none | `opencode-go-free`: disabled until each model's billing is verified | disabled |
 | Codex | Codex CLI | not in the fleet | out of scope |
 | Local model server | gateway step `local` | Pi, disabled (no GPU server) | disabled |
