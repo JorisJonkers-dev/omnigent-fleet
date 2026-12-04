@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.1...v0.1.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deploy:** sign in to auth-api with client_secret_post ([#10](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/10)) ([3537a85](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/3537a857fadd75af8639b9633dc1b951bb286b9f))
+
 ## [0.1.1](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.0...v0.1.1) (2026-12-04)
 
 
