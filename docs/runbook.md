@@ -6,9 +6,11 @@ production credentials, billing, or estate changes.
 ## 1. First deployment of the server
 
 1. **Owner:** release auth-api with the `omnigent` OIDC client ([staged/auth-api-client.md](staged/auth-api-client.md)).
-2. **Owner:** write `oidc_client_secret` and `oidc_cookie_secret` to Vault at
-   `secret/data/omnigent/omnigent`. The client secret is the value auth-api's
-   `auth.clients.omnigent.secret` holds. The cookie secret is 32 random bytes, base64.
+2. **Owner:** in the estate repository, run `bootstrap/secrets.sh --only omnigent`. It writes the
+   client secret to both `secret/auth-api` (`auth.clients.omnigent.secret`) and
+   `secret/omnigent/omnigent` (`oidc_client_secret`), mints `oidc_cookie_secret` where it is
+   missing, reads both back and restarts auth-api when its copy changed. Re-running it changes
+   nothing that is already right.
 3. **Owner:** add `omnigent` to the estate's `participants.yml` ([staged/estate-participant.md](staged/estate-participant.md)).
 4. Merge to `main`. release-please opens a release PR; merging it tags `vX.Y.Z`, and
    `publish.yml` builds the image, tests it, and publishes the Intent Fragment.
@@ -26,9 +28,17 @@ inv=~/Projects/JorisJonkers-dev/omnigent-fleet-private/inventory.yaml
 sh hosts/install.sh --role desktop --inventory "$inv"            # check only
 # fix each "missing:" line, then:
 sh hosts/install.sh --role desktop --inventory "$inv" --apply    # writes ~/.omnigent/config.yaml
+sh hosts/secrets.sh                                             # check the worker's secrets
+sh hosts/secrets.sh --set                                       # store the missing ones
 omnigent login https://omnigent.jorisjonkers.dev
 omnigent host enable --server https://omnigent.jorisjonkers.dev
 ```
+
+`hosts/secrets.sh` checks what the worker account's secret store holds: `OMNIGENT_GATEWAY_KEY`
+(this machine's gateway credential) and `PACKAGES_KEY_FLEET` (the package proxy key, copied from
+Vault when the vault CLI is signed in), and that OpenCode has a sign-in. With `--set` it asks for
+each missing value without echoing it and stores it with `agent-kit-secret put`; values are never
+printed.
 
 With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
 writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
@@ -112,9 +122,11 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 ## 7. Rotate a credential
 
 - **Gateway credential** (`OMNIGENT_GATEWAY_KEY`): the owner issues a new one for that machine,
-  then `agent-kit-secret set OMNIGENT_GATEWAY_KEY` there. Pi reads it per session through
+  then `sh hosts/secrets.sh --set --rotate` there. Pi reads it per session through
   `auth_command`, so no restart.
-- **OIDC client or cookie secret:** write the new value to Vault. The Project's rotation is
+- **OIDC client secret:** in the estate repository, `bootstrap/secrets.sh --only omnigent --rotate`.
+  The cookie secret is never rotated by that script; write a new one to Vault by hand.
+- **OIDC client or cookie secret, after a write:** the Project's rotation is
   `restart`, so deploy-kit restarts the server. A cookie rotation signs everybody out.
 - **A host's registration:** `omnigent host reset-id`, then enrol it again (section 2).
 
