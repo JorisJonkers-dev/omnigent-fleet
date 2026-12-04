@@ -3,9 +3,10 @@
 #
 #   sh hosts/install.sh --role desktop|laptop --inventory PATH [--launchers DIR] [--apply]
 #
-# Without --apply it only checks: the pinned clients, agent-kit's launchers and secret reader,
-# and what ~/.omnigent/config.yaml would become. With --apply it also writes that file, or a
-# sibling config.yaml.omnifleet when one with other content is already there, never overwriting.
+# Without --apply it only checks: the pinned clients, the worker toolchains, agent-kit's launchers
+# and secret reader, and what ~/.omnigent/config.yaml and ~/.omnigent/worker.env would become.
+# With --apply it also writes those files, or a sibling *.omnifleet when one with other content is
+# already there, never overwriting.
 # Sign-in and the host service stay manual, because both open a browser:
 #   omnigent login <server>
 #   omnigent host enable --server <server>
@@ -30,6 +31,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: install.sh --role ROLE --inventory PATH [--launchers DIR] [--apply]" >&2; exit 2; }
+
+# The omnifleet helper below runs from the repository, so a relative --inventory would break there.
+case $inventory in
+  /*) ;;
+  *) inventory="$PWD/$inventory" ;;
+esac
 
 missing=0
 need() { echo "missing: $1" >&2; echo "  fix: $2" >&2; missing=$((missing + 1)); }
@@ -73,8 +80,30 @@ if printf '%s\n' "$config" | grep -q 'kind: gateway'; then
   fi
 fi
 
-# OpenCode runs natively, so it is not in the rendered config: read the role's profiles instead.
-if awk -v r="$role" '/role:/ { cur = ($0 ~ "role: " r "([^a-z-]|$)") } cur && /profiles:/ && /opencode/ { found = 1 } END { exit !found }' "$inventory"; then
+# The worker toolchains come from mise (hosts/workers/mise.toml), and the rendered host config
+# grants every worker read access to them. Trust is local metadata, so it is safe in check mode.
+if command -v mise >/dev/null 2>&1; then
+  # A refusal here is not fatal: the check below reports it with the fix.
+  mise trust "$here/workers/mise.toml" || true
+  check_mise() {
+    # A failing check is never "nothing missing": it counts as missing, so --apply installs.
+    # Warnings on stderr are not part of the list.
+    missing_tools=$(mise --cd "$here/workers" ls --missing 2>/dev/null) ||
+      missing_tools="unknown: mise --cd $here/workers ls --missing failed"
+  }
+  check_mise
+  if [ -n "$missing_tools" ] && [ "$apply" = true ]; then
+    mise --cd "$here/workers" install
+    check_mise
+  fi
+  [ -z "$missing_tools" ] || need "worker toolchains: $missing_tools" "mise trust \"$here/workers/mise.toml\" && mise --cd \"$here/workers\" install"
+else
+  need mise "curl https://mise.run | sh"
+fi
+
+# OpenCode runs natively, so it is not in the rendered config: the routes file says when it is
+# needed — any opencode-native route that is not disabled.
+if awk '/harness: opencode-native/ { h = 1 } /^[[:space:]]*status:/ { if (h && $2 != "disabled") found = 1; h = 0 } END { exit !found }' "$repo/policy/routes.yaml"; then
   if command -v opencode >/dev/null 2>&1; then
     have=$(opencode --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
     if ! version_ge "$have" "$OPENCODE_MIN" || version_ge "$have" "$OPENCODE_BELOW"; then
@@ -83,6 +112,35 @@ if awk -v r="$role" '/role:/ { cur = ($0 ~ "role: " r "([^a-z-]|$)") } cur && /p
   else
     need "opencode >=$OPENCODE_MIN,<$OPENCODE_BELOW" "install OpenCode for the worker account"
   fi
+fi
+
+# The environment the host service must start with: every worker session inherits the mise shims,
+# so it runs the pinned toolchains and keeps its build caches in its own session home.
+tools_root=$(printf '%s\n' "$config" | awk '/read_paths:/ { g = 1; next } g && $1 == "-" { sub(/^[[:space:]]*-[[:space:]]*/, ""); sub(/^["'"'"']/, ""); sub(/["'"'"']$/, ""); print; exit }')
+[ -n "$tools_root" ] || { echo "install.sh: the rendered host config names no tools_root" >&2; exit 2; }
+
+worker_env="# The environment the host service starts every worker session with: the mise shims
+# first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
+# session home. Neither systemd's EnvironmentFile nor launchd expands variables, so PATH is
+# written out in full. The package proxy settings join this file once the fleet's proxy key
+# exists (docs/staged/packages-fleet-key.md).
+PATH=$tools_root/shims:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+worker_env_file="$HOME/.omnigent/worker.env"
+if [ "$apply" = true ]; then
+  mkdir -p "$HOME/.omnigent"
+  if [ ! -e "$worker_env_file" ]; then
+    printf '%s\n' "$worker_env" > "$worker_env_file"
+    echo "wrote $worker_env_file"
+  elif printf '%s\n' "$worker_env" | cmp -s - "$worker_env_file"; then
+    echo "$worker_env_file is current"
+  else
+    printf '%s\n' "$worker_env" > "$worker_env_file.omnifleet"
+    echo "$worker_env_file has other content; wrote $worker_env_file.omnifleet to merge by hand"
+  fi
+else
+  echo "--- $worker_env_file would hold:"
+  printf '%s\n' "$worker_env"
 fi
 
 target="$HOME/.omnigent/config.yaml"

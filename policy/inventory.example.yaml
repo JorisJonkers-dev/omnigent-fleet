@@ -9,6 +9,7 @@ hosts:
     os: linux
     sandbox: linux_bwrap
     workspace_root: /home/worker/omnigent/workspaces
+    tools_root: /home/worker/.local/share/mise # where mise installs the worker toolchains; granted read-only to every sandbox
     always_on: true
   - role: laptop
     name: laptop-example
@@ -16,6 +17,7 @@ hosts:
     os: darwin
     sandbox: darwin_seatbelt
     workspace_root: /Users/worker/omnigent/workspaces
+    tools_root: /Users/worker/.local/share/mise
     always_on: false
   - role: managed
     name: k3s-sandbox

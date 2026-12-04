@@ -37,7 +37,7 @@
 | Owner | Holds |
 |---|---|
 | This repository | Routes, profiles, placement, the generated bundles, host config, the server's Intent |
-| `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots |
+| `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots and tools roots |
 | agent-kit | The client launchers (`claude-personal`, `vibe-acp`) and the Vibe home's gateway provider, the secret store reader `agent-kit-secret`, and the coordinator's profile: its skills, MCP servers, plugins and language servers |
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
 
@@ -45,9 +45,10 @@ No raw provider credential is in this repository, in a bundle, or in a host conf
 exactly one gateway credential, `OMNIGENT_GATEWAY_KEY`, in its secret store; its config names
 only the command that reads it. Subscriptions hold none: they use their client's own sign-in.
 
-The gateway is a single Omnigent `providers` entry per host. Every Pi bundle pins a full model id
-such as `vibe-api/mistral-medium` or `free/glm-5.3-flash`, so the bundle, not the host,
-chooses the account. Simpler designs were checked and rejected: Omnigent 0.24.0 has no
+The gateway is a single Omnigent `providers` entry per host. A bundle pins no model: the gateway
+provider names the first gateway route's `default_model`, and dispatch sends a full model id whose
+prefix selects the account. Simpler designs were checked
+and rejected: Omnigent 0.24.0 has no
 server-level gateway that hosts inherit, and the gateway's OIDC sign-in needs an Enterprise
 licence.
 
@@ -79,25 +80,32 @@ Codex is not in the fleet yet.
 
 ## Profiles
 
-A profile is what a worker may do. Its routes are in preference order, and all of them share
-harness, pricing and data scope, so moving to the next route never changes who pays, what runs,
-or what data may leave. `omnifleet validate` refuses a mix.
+A profile is what a worker may do, on one harness. Worker profiles are generated: every worker
+harness runs every role, as the profile `<harness>-<role>`, so `omnifleet render` writes one
+bundle per pair. The only declared profile is the coordinator, `supervisor`.
 
-| Profile | Routes | Access | Network |
+| Role | Access | Network | For |
 |---|---|---|---|
-| `supervisor` | claude-personal | write-assigned, integrates | web |
-| `pi-read-only` | vibe-api | read-only | inference |
-| `pi-read-web` | vibe-api | read-only | web |
-| `pi-paid-implement` | vibe-api | write-assigned | packages |
-| `pi-free` | free | write-assigned | packages |
-| `vibe` | vibe | write-assigned | packages |
-| `opencode-zen-free` | opencode-zen | write-assigned | packages |
-| `opencode-go` | opencode-go | write-assigned | packages |
-| `opencode-go-free` | opencode-go-free (disabled until billing is verified) | write-assigned | packages |
+| `scout` | read-only | inference | Inventory, evidence from code, config and logs |
+| `research` | read-only | web | Documentation, release notes and prior art |
+| `implement` | write-assigned | packages | A scoped change with named paths and checks |
+| `critique` | read-only | web | An independent review of a diff against its spec |
 
-Profiles on a `public` data-scope route (`pi-free`, `opencode-zen-free`, `opencode-go-free`) may
-work only on public repositories. Placement refuses them for a private repository. No profile
-works on employer repositories: the fleet runs on self-hosted infrastructure.
+Worker harnesses: `pi` (the `vibe-api` and `free` routes), `opencode` (`opencode-zen` and
+`opencode-go`) and `vibe`. That gives 12 worker bundles, from `pi-scout` to `vibe-critique`. A
+profile's routes are its harness's routes that are not disabled. No profile pins a model: the
+bundle names only the harness and the sandbox shape, and dispatch chooses a model, per job.
+`opencode-go-free` joins once one of its offerings is verified, `local` once its model server is
+back, and Claude workers once a sandboxed Claude session keeps its sign-in.
+
+Implementers get no open web. A worker that can write and reach any host can be steered by one
+page into sending private code anywhere. When an implementer needs documentation, it says so, and
+the coordinator sends a `research` worker.
+
+Placement refuses a profile for a private repository only when every one of its routes is
+public-only. A profile with routes of mixed data scope may be placed; the model chosen per
+dispatch decides what may be sent. No profile works on employer repositories: the fleet runs on
+self-hosted infrastructure.
 
 ## Isolation
 
@@ -112,6 +120,16 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
   restart is a fresh session, never a resume of a half-written tree.
 - The workers' account on the desktop is a dedicated user, so the sandbox's reads of `$HOME` see
   no owner credentials.
+
+The host's inventory names a `tools_root`, and the rendered host config grants it to every
+sandbox as a read path (`runner.sandbox_grants`): workers read the pinned toolchains from
+`tools_root` and keep their build caches in their own session home. There is no shared writable
+cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
+configuration and binaries from their homes. The cost is slower first builds.
+
+An accepted risk remains: both gateway routes share one credential and one egress host, so a
+prompt-injected `pi` worker on a private repository could call a `free/` model itself; the model
+choice is enforced at dispatch, not in the sandbox.
 
 ## Placement
 

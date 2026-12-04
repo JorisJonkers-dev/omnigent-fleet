@@ -40,12 +40,16 @@ func base() (Policy, Inventory) {
 			{ID: "scout", Routes: []string{"paid", "paid2"}, Access: "read-only", Network: "inference"},
 			{ID: "cheap", Routes: []string{"free"}, Access: "write-assigned", Network: "packages"},
 			{ID: "sup", Routes: []string{"coord"}, Access: "write-assigned", Network: "web", Integration: true},
-		}},
+		}, Roles: []Role{{ID: "look", Access: "read-only", Network: "inference"}}, WorkerHarnesses: []WorkerHarness{{ID: "pi", Harness: "pi"}}},
+		Chains: Chains{
+			Families: map[string]Family{"f": {Vendor: "v", Match: []string{"f-*"}}},
+			Chains:   map[string][]Rung{"look": {{Route: "paid", Family: "f", Effort: "high"}}},
+		},
 		Placement: Placement{JobKinds: map[string]JobKind{"heavy": {Prefer: []string{"desktop"}, Fallback: []string{"managed"}}}},
 	}
 	inv := Inventory{Hosts: []Host{
-		{Role: "desktop", OS: "linux", Sandbox: "linux_bwrap", WorkspaceRoot: "/w"},
-		{Role: "laptop", OS: "darwin", Sandbox: "darwin_seatbelt", WorkspaceRoot: "/u"},
+		{Role: "desktop", OS: "linux", Sandbox: "linux_bwrap", WorkspaceRoot: "/w", ToolsRoot: "/w/tools"},
+		{Role: "laptop", OS: "darwin", Sandbox: "darwin_seatbelt", WorkspaceRoot: "/u", ToolsRoot: "/u/tools"},
 		{Role: "managed", Sandbox: "pod"},
 	}}
 	return p, inv
@@ -58,6 +62,14 @@ func TestTheBasePolicyHasNoFindings(t *testing.T) {
 	}
 	if f := Validate(p, nil); len(f) != 0 {
 		t.Fatalf("findings without an inventory: %v", f)
+	}
+}
+
+func TestAProfileMayCarryRoutesOfDifferentPricingAndDataScope(t *testing.T) {
+	p, inv := base()
+	p.Routes.Routes[1].DataScope = "public"
+	if f := Validate(p, &inv); len(f) != 0 {
+		t.Fatalf("findings: %v", f)
 	}
 }
 
@@ -103,11 +115,8 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"an unknown network", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Network = "lan" }, "unknown network"},
 		{"a profile with no routes", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = nil }, "names no route"},
 		{"a profile on an unknown route", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = []string{"paid", "gone"} }, "unknown route"},
-		{"a profile mixing pricing", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = []string{"paid", "zen"} }, "differs from"},
-		{"a profile mixing data scope", func(p *Policy, _ *Inventory) {
-			p.Routes.Routes[1].DataScope = "public"
-		}, "differs from"},
-		{"a profile mixing harness", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Harness = "acp:x" }, "differs from"},
+		{"a profile mixing harness", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Harness = "acp:x" }, "is on harness"},
+		{"a worker that writes with the open web", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[1].Network = "web" }, "write access with the open web"},
 		{"an integrating worker", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Integration = true }, "only the coordinator"},
 		{"a coordinator that does not integrate", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[2].Integration = false }, "only the coordinator"},
 		{"an unknown placement role", func(p *Policy, _ *Inventory) {
@@ -119,6 +128,32 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"an unknown host os", func(_ *Policy, inv *Inventory) { inv.Hosts[0].OS = "windows" }, `os "windows"`},
 		{"a host os on the wrong sandbox", func(_ *Policy, inv *Inventory) { inv.Hosts[1].Sandbox = "linux_bwrap" }, `os "darwin"`},
 		{"a relative workspace root", func(_ *Policy, inv *Inventory) { inv.Hosts[0].WorkspaceRoot = "w" }, "is not absolute"},
+		{"a relative tools root", func(_ *Policy, inv *Inventory) { inv.Hosts[0].ToolsRoot = "t" }, "tools_root"},
+		{"a duplicate role", func(p *Policy, _ *Inventory) { p.Profiles.Roles = append(p.Profiles.Roles, p.Profiles.Roles[0]) }, "duplicate role id"},
+		{"a duplicate worker harness id", func(p *Policy, _ *Inventory) {
+			p.Profiles.WorkerHarnesses = append(p.Profiles.WorkerHarnesses, p.Profiles.WorkerHarnesses[0])
+		}, "duplicate worker harness id"},
+		{"a worker harness no route uses", func(p *Policy, _ *Inventory) {
+			p.Profiles.WorkerHarnesses = append(p.Profiles.WorkerHarnesses, WorkerHarness{ID: "ghost", Harness: "acp:ghost"})
+		}, "no route uses harness"},
+		{"a worker harness whose only route is disabled", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[0].Status, p.Routes.Routes[1].Status = "disabled", "disabled"
+		}, "no route uses harness"},
+		{"a chain for an unknown role", func(p *Policy, _ *Inventory) {
+			p.Chains.Chains["ghost"] = []Rung{{Route: "paid", Family: "f"}}
+		}, "a chain for an unknown role"},
+		{"a rung on an unknown route", func(p *Policy, _ *Inventory) {
+			p.Chains.Chains["look"] = append(p.Chains.Chains["look"], Rung{Route: "gone", Family: "f"})
+		}, `a rung on unknown route "gone"`},
+		{"a rung naming an unknown family", func(p *Policy, _ *Inventory) {
+			p.Chains.Chains["look"] = append(p.Chains.Chains["look"], Rung{Route: "paid", Family: "gone"})
+		}, `a rung names unknown family "gone"`},
+		{"a family with no match", func(p *Policy, _ *Inventory) { p.Chains.Families["f"] = Family{Vendor: "v"} }, "names no match"},
+		{"a family with no vendor", func(p *Policy, _ *Inventory) { p.Chains.Families["f"] = Family{Match: []string{"f-*"}} }, "names no vendor"},
+		{"a family whose match is not a glob", func(p *Policy, _ *Inventory) {
+			p.Chains.Families["f"] = Family{Vendor: "v", Match: []string{"["}}
+		}, "is not a glob"},
+		{"an unknown effort", func(p *Policy, _ *Inventory) { p.Chains.Chains["look"][0].Effort = "extreme" }, `unknown effort "extreme"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

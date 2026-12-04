@@ -34,8 +34,9 @@ NODE_AUTH_TOKEN=$(gh auth token) task intent   # deploy-kit validates the Projec
 inv=../omnigent-fleet-private/inventory.yaml
 go run ./cmd/omnifleet validate --inventory $inv
 go run ./cmd/omnifleet hosts --inventory $inv
-go run ./cmd/omnifleet plan --inventory $inv --kind heavy --profile pi-paid-implement
-go run ./cmd/omnifleet dispatch --inventory $inv --kind heavy --profile pi-paid-implement --envelope task.json --dry-run
+go run ./cmd/omnifleet plan --inventory $inv --kind heavy --profile vibe-implement --visibility private
+go run ./cmd/omnifleet dispatch --inventory $inv --kind heavy --profile vibe-implement \
+  --model <model> --visibility private --envelope task.json --dry-run
 go run ./cmd/omnifleet drift --inventory $inv
 sh hosts/install.sh --role laptop --inventory $inv
 ```

@@ -3,7 +3,8 @@
 What Omnigent 0.24.0 offers for a coordinator-and-workers fleet, what the fleet uses, and what it
 leaves for later. Sources: the upstream repository at v0.24.0 and its issue tracker; there is
 almost no third-party Omnigent ecosystem yet, so upstream's own examples are the proven flows.
-Skills themselves come from large community collections; see "Community skills instead of our own".
+Skills themselves come from large community collections and one of our own; see "Community skills
+instead of our own" and "Routing".
 
 ## How a session gets skills and tools
 
@@ -29,14 +30,44 @@ Skills themselves come from large community collections; see "Community skills i
 | No inherited skills or MCP | worker bundles | Workers get only what their sandbox allows; they read the envelope and the repository |
 | `omnifleet dispatch` | outside Omnigent | Placement and the task envelope, for jobs started by the owner or a script rather than by the coordinator |
 
+## Routing
+
+The coordinator routes each task itself (`skills/fleet-routing`). The layers:
+
+- **Bundles** are static permission shapes: what a role may touch and reach. They are generated
+  from `policy/` and pin no model.
+- **The coordinator** decides, per task, which role does it: a small task stays with it, evidence
+  goes to a scout, documentation to a researcher, a scoped change to an implementer, a diff to a
+  critic.
+- **`omnifleet resolve`** picks the model. It walks `policy/chains.yaml` against the live models.dev
+  and gateway catalogs and prints `{route, harness, profile, model, vendor, effort, skipped}`. The
+  coordinator resolves before every dispatch and never names a model id from memory. It takes the
+  repository's `--visibility` (`public`, `private` or `unknown`, and unknown counts as private) and,
+  for a critique, the writer's vendor.
+- **`omnifleet dispatch`** creates the session with that model. It refuses a worker job without
+  `--model` when the profile has a public route (a `vibe-*` job may go without: Vibe chooses its
+  own model on a route that may serve any repository), a public-only profile or route for a private
+  repository (`--visibility`), a critique
+  without `--writer-vendor`, and a critique model of the writer's vendor or one no family in
+  `policy/chains.yaml` places. Vendor names compare in any case; `anthropic` names the coordinator's own work.
+
+`.github/workflows/catalog.yml` runs daily. It downloads models.dev's api.json, checks every model
+id the policy names against it, and resolves every role for a public and a private repository,
+with a critique resolved once per vendor of the implement chain's families (glm, mistral,
+deepseek). A model the policy names that is gone, deprecated or has no tool calls, or a role that
+resolves to nothing, fails the run.
+
+Skills from community collections are vendored at a recorded upstream commit and updated by pull
+request. They never update themselves.
+
 ## Upstream flows worth adopting next
 
 | Flow | Upstream | Fit |
 |---|---|---|
 | Cross-vendor review | `examples/polly/skills/cross-review` | A reviewer from another vendor gets only the diff and the contract. It turns blocking issues into fix tasks and loops until the diff is clean. Add it to the supervisor bundle once the fleet is live |
-| Fan-out | `examples/polly/skills/fanout` | Parallel read-only scouts (`pi-read-only`) on one question, each in its own worktree |
+| Fan-out | `examples/polly/skills/fanout` | Parallel read-only scouts (`*-scout`) on one question, each in its own worktree |
 | Investigate | `examples/polly/skills/investigate` | Delegated debugging that reports back without editing |
-| Report-only audit | `examples/sentinel` | A sandboxed, read-only security audit agent; a template for a `pi-read-only` audit job |
+| Report-only audit | `examples/sentinel` | A sandboxed, read-only security audit agent; a template for a `*-critique` audit job |
 | Automations | `POST /v1/scheduled-tasks` (`agent_id`, `prompt`, `rrule`, at least 10 minutes apart) | Scheduled dependency or CI-failure sweeps on `pi-free` against public repositories |
 | Workflow skill | built-in `workflow` (flag `workflows`) | Multi-step runs with a journal; evaluate after the first month |
 
@@ -69,7 +100,7 @@ Essentials:
 - **Pi and OpenCode workers:** nothing by default. When a profile needs a skill, pin it with
   `npx skills` and its lockfile into the worker account's `~/.agents/skills`, which Pi, OpenCode
   and Codex all read. Pi also reads `.agents/skills` in the repository.
-- **Vibe:** no public documentation says Vibe reads SKILL.md, so the `vibe` profile gets none.
+- **Vibe:** no public documentation says Vibe reads SKILL.md, so the `vibe-*` profiles get none.
 - **Cross-model review through the gateway:** no maintained collection does this over an
   OpenAI-compatible endpoint. gstack and
   [Dzazaleo/adversarial-review-skills](https://github.com/Dzazaleo/adversarial-review-skills)

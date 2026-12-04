@@ -1,0 +1,30 @@
+# Model chains: which live model a role runs, chosen per dispatch.
+#
+# No profile pins a model, so nothing here is a model id either. A family names a line of models
+# and the vendor whose catalog lists it; the newest id in the live catalog that matches one of
+# its globs wins. A chain is a role's rungs in preference order: a route, a family, and the
+# effort to ask for. `omnifleet resolve` walks the chain and reports every rung it skips and why.
+#
+# `match` patterns are globs where `*` matches any run of characters. They name shapes, never
+# versions, so a new release is picked up from the catalog without a policy change. A family whose
+# vendor ships other lines under the same name anchors the version, so `codestral-[0-9]*` leaves
+# `codestral-embed` out and `mistral-large-[0-9]*` leaves `mistral-large-latest` out.
+# The bare name is the gateway's unversioned alias.
+families:
+  glm-flash:      {vendor: glm,      match: ["glm-*-flash", "zai-glm-*-flash"]}
+  deepseek-flash: {vendor: deepseek, match: ["deepseek-v*-flash", "deepseek-v*-flash-free"]}
+  mistral-large:  {vendor: mistral,  match: ["mistral-large", "mistral-large-[0-9]*"]}
+  mistral-medium: {vendor: mistral,  match: ["mistral-medium", "mistral-medium-[0-9]*"]}
+  codestral:      {vendor: mistral,  match: ["codestral", "codestral-[0-9]*"]}
+  qwen-flash:     {vendor: qwen,     match: ["qwen*-flash"]}
+  minimax-flash:  {vendor: minimax,  match: ["minimax-m*-flash", "minimax-m*-flash-free"]}
+  hy-flash:       {vendor: hy,       match: ["hy*-flash", "hy*-flash-free"]}
+
+# A rung's effort is one of none, minimal, low, medium, high, xhigh or max; leave it out for the
+# harness's own default. The reviewer runs high on its first rung: a second opinion is worth the
+# tokens, and it is the one role that must not agree by accident.
+chains:
+  scout:     [{route: opencode-go, family: qwen-flash}, {route: vibe-api, family: mistral-medium}, {route: free, family: hy-flash}]
+  research:  [{route: opencode-go, family: minimax-flash}, {route: vibe-api, family: mistral-medium}, {route: free, family: glm-flash}]
+  implement: [{route: opencode-go, family: glm-flash, effort: high}, {route: vibe-api, family: codestral}, {route: opencode-zen, family: deepseek-flash}]
+  critique:  [{route: opencode-go, family: deepseek-flash, effort: high}, {route: vibe-api, family: mistral-large}, {route: opencode-go, family: glm-flash}]

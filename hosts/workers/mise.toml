@@ -1,0 +1,20 @@
+# Toolchains and language servers every worker session may use. Renovate updates the pins;
+# hosts/install.sh installs them for the worker account.
+[tools]
+go = "1.27.4"
+rust = "1.100.1"
+python = "3.15.2"
+uv = "0.13.12"
+ruby = "4.0.10"
+java = "temurin-25.0.5.1+2.0.LTS"
+# Kotlin has no language server pinned here yet.
+kotlin = "2.5.0"
+gradle = "9.9.3"
+node = "26.14.0"
+pnpm = "12.26.0"
+"go:golang.org/x/tools/gopls" = "0.24.0"
+rust-analyzer = "2026-11-30"
+"npm:pyright" = "1.1.414"
+"gem:ruby-lsp" = "0.26.11"
+"npm:typescript" = "7.0.2"
+"npm:typescript-language-server" = "6.1.0"

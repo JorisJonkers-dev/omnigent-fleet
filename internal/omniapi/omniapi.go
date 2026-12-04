@@ -39,6 +39,11 @@ type SessionRequest struct {
 	HostType string `json:"host_type,omitempty"`
 	// Workspace is an absolute path on the host, or a clone URL for a managed session.
 	Workspace string `json:"workspace"`
+	// ModelOverride is the model this session runs. Empty leaves the bundle's model, and a bundle
+	// pins none: dispatch chooses one per job, from the live catalogs.
+	ModelOverride string `json:"model_override,omitempty"`
+	// ReasoningEffort is how hard the chosen model may think; empty leaves the harness's default.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // Session is a session's state.

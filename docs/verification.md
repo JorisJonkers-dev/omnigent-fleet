@@ -55,15 +55,20 @@ For each profile, one small job on a public test repository, through `omnifleet 
 
 | Profile | Pass when |
 |---|---|
-| supervisor | Claude Code starts with the personal profile's skills and MCP servers, and `sys_session_create` starts a `fleet-pi-read-only` session on the desktop |
-| pi-read-only | answers; a write attempt in the workspace fails with a sandbox error |
-| pi-read-web | fetches a public page |
-| pi-read-only | a fetch of any host except the gateway is denied |
-| pi-paid-implement | patch inside the envelope's paths; the named check passes |
-| pi-free | answers; the gateway's spend for its credential stays 0 |
-| vibe | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other |
-| opencode-zen-free | answers on a `-free` model; no Zen billing |
-| opencode-go | answers; the usage moves on the Go plan |
+| supervisor | Claude Code starts with the personal profile's skills and MCP servers, and `sys_session_create` starts a `fleet-pi-scout` session on the desktop |
+| `*-scout` | answers; a write attempt in the workspace fails with a sandbox error; a fetch of any host except the model endpoint is denied |
+| `*-research`, `*-critique` | fetch a public page; a write attempt fails |
+| `*-implement` | patch inside the envelope's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
+| `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
+| `vibe-*` | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
+| `pi-*` | answers; the gateway's spend for its credential stays 0 |
+| `pi-*` | the worker's environment includes the mise shims on PATH: `command -v go` succeeds |
+| `opencode-*` on `opencode-zen` | answers on a `-free` model; no Zen billing |
+| `opencode-*` on `opencode-go` | answers; the usage moves on the Go plan |
+
+Run every role once on every route: 12 bundles over 20 route and role pairs. The model is chosen
+per dispatch, not by the bundle. A route whose harness lacks a tool a role needs (web tools for
+`research`, a shell for `implement`) is recorded here and its pair removed.
 
 ### Phase 4: isolation and failure
 
@@ -87,6 +92,10 @@ meter again. List the model only when the meter did not move.
   bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
   host service's environment is what `omnigent host enable` captured. Check in phase 3.
 
+- The package proxy needs an API key on every request. A worker account needs its own key
+  (`PACKAGES_KEY_FLEET`, [staged/packages-fleet-key.md](staged/packages-fleet-key.md)) and the
+  package managers' settings in the host service's environment, before `*-implement` can install
+  anything.
 - OpenCode 2.4.4 is installed; Omnigent 0.24.0 accepts `>=2.0.18,<2.1.0`. Either pin OpenCode
   2.0.x for the worker accounts, or wait for an Omnigent release that accepts 2.4.
 - Not yet confirmed against the running system: that Pi sends a bundle's full model id

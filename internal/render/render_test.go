@@ -28,7 +28,7 @@ func find(files []File, path string) string {
 }
 
 func TestTheCommittedBundlesMatchThePolicy(t *testing.T) {
-	files, err := Bundles(repoPolicy(t))
+	files, err := Bundles(repoPolicy(t), "../..")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,65 +40,209 @@ func TestTheCommittedBundlesMatchThePolicy(t *testing.T) {
 	}
 }
 
+func TestTheSupervisorBundleShipsTheCoordinatorSkill(t *testing.T) {
+	files, err := Bundles(repoPolicy(t), "../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../../skills/fleet-routing/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := find(files, "bundles/supervisor/skills/fleet-routing/SKILL.md")
+	if string(got) != string(want) {
+		t.Error("the shipped skill differs from skills/fleet-routing/SKILL.md")
+	}
+}
+
+func TestBundlesFailWhenTheCoordinatorSkillIsMissing(t *testing.T) {
+	if _, err := Bundles(repoPolicy(t), t.TempDir()); err == nil {
+		t.Error("no error for a missing skill")
+	}
+}
+
 func TestAReadOnlyProfileGetsNoWritablePathAndOnlyItsInferenceHost(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t))
-	cfg := find(files, "bundles/pi-read-only/config.yaml")
-	for _, want := range []string{"write_paths: []", "allow_network: false", "'* litellm.jorisjonkers.dev/**'", "model: vibe-api/mistral-medium", "name: fleet-pi-read-only"} {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	cfg := find(files, "bundles/pi-scout/config.yaml")
+	for _, want := range []string{"write_paths: []", "allow_network: false", "'* litellm.jorisjonkers.dev/**'", "name: fleet-pi-scout"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
 	}
+	if n := strings.Count(cfg, "litellm.jorisjonkers.dev"); n != 1 {
+		t.Errorf("the inference host is listed %d times, want once:\n%s", n, cfg)
+	}
 	if strings.Contains(cfg, "packages.jorisjonkers.dev") {
 		t.Error("a read-only scout reaches the package proxy")
 	}
-	if agents := find(files, "bundles/pi-read-only/AGENTS.md"); !strings.Contains(agents, "You change nothing") {
+	if agents := find(files, "bundles/pi-scout/AGENTS.md"); !strings.Contains(agents, "You change nothing") {
 		t.Errorf("instructions do not say read only:\n%s", agents)
 	}
 }
 
 func TestAWebProfileHasOpenNetworkAndNoEgressRules(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t))
-	cfg := find(files, "bundles/pi-read-web/config.yaml")
+	files, _ := Bundles(repoPolicy(t), "../..")
+	cfg := find(files, "bundles/pi-research/config.yaml")
 	if !strings.Contains(cfg, "allow_network: true") || strings.Contains(cfg, "egress_rules") {
 		t.Fatalf("web profile:\n%s", cfg)
 	}
 }
 
-func TestAFreeWritingProfileReachesPackagesAndSaysPublicOnly(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t))
-	cfg := find(files, "bundles/opencode-zen-free/config.yaml")
-	for _, want := range []string{"'* opencode.ai/**'", "'* packages.jorisjonkers.dev/**'", "- .", "model: deepseek-v4.1-flash-free"} {
+func TestAWritingProfileReachesItsInferenceHostAndThePackageProxy(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	cfg := find(files, "bundles/opencode-implement/config.yaml")
+	for _, want := range []string{"'* opencode.ai/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
 	}
-	agents := find(files, "bundles/opencode-zen-free/AGENTS.md")
-	if !strings.Contains(agents, "public repositories only") || !strings.Contains(agents, "Do not commit") {
+	agents := find(files, "bundles/opencode-implement/AGENTS.md")
+	if !strings.Contains(agents, "Do not commit") {
+		t.Errorf("instructions:\n%s", agents)
+	}
+	// The profile mixes a public and a private-capable route, so it cannot claim public-only
+	// work up front: the model chosen per dispatch decides.
+	if strings.Contains(agents, "public repositories only") {
+		t.Errorf("a mixed-scope profile claims public-only work:\n%s", agents)
+	}
+}
+
+func TestAProfileWhoseEveryRouteIsPublicIsToldToWorkOnPublicRepositories(t *testing.T) {
+	p := repoPolicy(t)
+	p.Profiles.Profiles = []policy.Profile{{
+		ID: "zen-implement", Description: "d", Access: "write-assigned", Network: "packages", Role: "implement", Routes: []string{"opencode-zen"},
+	}}
+	files, err := Bundles(p, "../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := find(files, "bundles/zen-implement/AGENTS.md")
+	if !strings.Contains(agents, "public repositories only") {
 		t.Errorf("instructions:\n%s", agents)
 	}
 }
 
 func TestTheVibeProfileRunsVibeOnItsGatewayProvider(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t))
-	cfg := find(files, "bundles/vibe/config.yaml")
-	for _, want := range []string{"harness: acp:vibe", "model: litellm-vibe-cli/mistral-vibe-cli-with-tools", "'* litellm.jorisjonkers.dev/**'"} {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	cfg := find(files, "bundles/vibe-implement/config.yaml")
+	for _, want := range []string{"harness: acp:vibe", "'* litellm.jorisjonkers.dev/**'"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
+	}
+}
+
+func TestNoWorkerBundlePinsAModel(t *testing.T) {
+	files, err := Bundles(repoPolicy(t), "../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no files rendered")
+	}
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") {
+			continue
+		}
+		if strings.Contains(string(f.Body), "model:") {
+			t.Errorf("%s pins a model:\n%s", f.Path, f.Body)
+		}
+	}
+}
+
+func TestTheEgressListIsTheUnionOfTheProfileRoutesHosts(t *testing.T) {
+	p := repoPolicy(t)
+	vibeAPI, _ := p.Route("vibe-api")
+	zen, _ := p.Route("opencode-zen")
+	hosts, err := egressHosts(p, []policy.Route{vibeAPI, zen}, "inference")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"litellm.jorisjonkers.dev", "opencode.ai"}
+	if !slices.Equal(hosts, want) {
+		t.Fatalf("hosts = %v, want %v", hosts, want)
+	}
+}
+
+func TestModelNamesTheDefaultUnderTheGatewayPrefixOrAlone(t *testing.T) {
+	cases := []struct {
+		name  string
+		route policy.Route
+		want  string
+	}{
+		{"on the gateway", policy.Route{DefaultModel: "m", Gateway: &policy.Gateway{ModelPrefix: "p/"}}, "p/m"},
+		{"on a native route", policy.Route{DefaultModel: "m"}, "m"},
+		{"no default", policy.Route{Gateway: &policy.Gateway{ModelPrefix: "p/"}}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Model(tc.route); got != tc.want {
+				t.Fatalf("Model = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
 func TestBundlesFailOnAnUnknownRouteOrAnEndpointWithoutAHost(t *testing.T) {
 	p := repoPolicy(t)
 	p.Profiles.Profiles[0].Routes = []string{"gone"}
-	if _, err := Bundles(p); err == nil {
+	if _, err := Bundles(p, "../.."); err == nil {
 		t.Error("no error for an unknown route")
 	}
 	for _, endpoint := range []string{"not a url", "%zz"} {
 		p = repoPolicy(t)
 		p.Routes.Endpoints["gateway"] = endpoint
-		if _, err := Bundles(p); err == nil || !strings.Contains(err.Error(), "has no host") {
+		if _, err := Bundles(p, "../.."); err == nil || !strings.Contains(err.Error(), "has no host") {
 			t.Errorf("endpoint %q: err = %v", endpoint, err)
+		}
+	}
+}
+
+func TestAHostConfigGrantsEveryWorkerTheToolchainsReadOnly(t *testing.T) {
+	half := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if strings.Contains(half, "sandbox_grants") {
+		t.Fatal("a host without tools_root got sandbox grants")
+	}
+	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/tools"}, HostOptions{Launchers: "/l"}))
+	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and write only their workspace"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("host config lacks %q:\n%s", want, cfg)
+		}
+	}
+	if strings.Contains(cfg, "write_paths") {
+		t.Errorf("the host config grants a writable path:\n%s", cfg)
+	}
+}
+
+func TestAHostConfigWithoutPathsGrantsNothing(t *testing.T) {
+	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if strings.Contains(cfg, "sandbox_grants") || strings.Contains(cfg, "Workers read the toolchains") {
+		t.Errorf("a host with no paths grants nothing:\n%s", cfg)
+	}
+}
+
+func TestAWriteAssignedWorkerIsToldItsBuildCachesArePrivate(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	agents := find(files, "bundles/pi-implement/AGENTS.md")
+	for _, want := range []string{
+		"Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH",
+		"Build caches live in your session's own home and start empty",
+	} {
+		if !strings.Contains(agents, want) {
+			t.Errorf("instructions lack %q:\n%s", want, agents)
+		}
+	}
+	if strings.Contains(agents, "shared between workers") {
+		t.Errorf("instructions still call the build caches shared:\n%s", agents)
+	}
+}
+
+func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	agents := find(files, "bundles/opencode-critique/AGENTS.md")
+	for _, want := range []string{"Language servers (gopls, rust-analyzer, pyright, ruby-lsp, typescript-language-server) are on PATH"} {
+		if !strings.Contains(agents, want) {
+			t.Errorf("instructions lack %q:\n%s", want, agents)
 		}
 	}
 }
@@ -116,6 +260,18 @@ func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	}
 }
 
+func TestAHostConfigOmitsTheDefaultModelWhenTheFirstGatewayRouteNamesNone(t *testing.T) {
+	p := repoPolicy(t)
+	p.Routes.Routes[2].DefaultModel = "" // vibe-api, the first gateway route the host config reads
+	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if strings.Contains(cfg, "mistral-medium") || strings.Contains(cfg, "models:") {
+		t.Fatalf("the provider names a default model where the route names none:\n%s", cfg)
+	}
+	if !strings.Contains(cfg, "wire_api: chat") {
+		t.Fatalf("the gateway provider is missing:\n%s", cfg)
+	}
+}
+
 func TestAHostWithOnlyOpenCodeRoutesGetsAnEmptyConfig(t *testing.T) {
 	p := repoPolicy(t)
 	p.Profiles.Profiles = slices.DeleteFunc(p.Profiles.Profiles, func(pr policy.Profile) bool {
@@ -128,14 +284,14 @@ func TestAHostWithOnlyOpenCodeRoutesGetsAnEmptyConfig(t *testing.T) {
 }
 
 func TestTheCoordinatorSpawnsWorkersAndKeepsItsOwnClaudeHome(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t))
+	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/supervisor/config.yaml")
 	for _, want := range []string{"spawn: true", "type: none", "harness: claude-native"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
 	}
-	if worker := find(files, "bundles/pi-free/config.yaml"); strings.Contains(worker, "spawn") || strings.Contains(worker, "type: none") {
+	if worker := find(files, "bundles/pi-implement/config.yaml"); strings.Contains(worker, "spawn") || strings.Contains(worker, "type: none") {
 		t.Errorf("a worker spawns or runs unconfined:\n%s", worker)
 	}
 }
