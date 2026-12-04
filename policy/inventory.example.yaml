@@ -19,7 +19,7 @@ hosts:
     sandbox: darwin_seatbelt
     workspace_root: /Users/worker/omnigent/workspaces
     slots: 1
-    profiles: [supervisor, pi-read-only, pi-read-web, pi-free, vibe, opencode-zen-free, opencode-go]
+    profiles: [supervisor, pi-read-only, pi-read-web, pi-paid-implement, pi-free, vibe, opencode-zen-free, opencode-go, opencode-go-free]
     always_on: false
   - role: managed
     name: k3s-sandbox
