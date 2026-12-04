@@ -1,1 +1,13 @@
 # Changelog
+
+## 0.1.0 (2026-12-04)
+
+
+### Features
+
+* choose each worker's model per dispatch from live catalogs ([#3](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/3)) ([de5fac8](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/de5fac8ace84f474fdcaac8745c321e2804377bb))
+* **hosts:** check and store a worker account's secrets ([#5](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/5)) ([f5159a8](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/f5159a8d06c42ce9ef73b21f51530289035117a4))
+* **hosts:** workers run as the owner's account, and one script enrols a host ([#6](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/6)) ([b14abf2](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/b14abf2753a5b8b90b6ce71303bbdef34a85f0ba))
+* Omnigent server and worker fleet, first version ([#2](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/2)) ([cf60ed9](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/cf60ed970eb85e684f8a4cff6191c0df3cab7d61))
+
+## Changelog
