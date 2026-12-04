@@ -1,5 +1,5 @@
 # Toolchains and language servers every worker session may use. Renovate updates the pins;
-# hosts/install.sh installs them for the worker account.
+# hosts/install.sh installs them for the host's account.
 [tools]
 go = "1.27.4"
 rust = "1.100.1"

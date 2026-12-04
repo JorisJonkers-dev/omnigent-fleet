@@ -98,7 +98,7 @@ Essentials:
   installs them, plus Polly's `cross-review` and `fanout` from upstream. Overlapping triggers
   compete, so do not add gstack's review or brainstorming skills on top.
 - **Pi and OpenCode workers:** nothing by default. When a profile needs a skill, pin it with
-  `npx skills` and its lockfile into the worker account's `~/.agents/skills`, which Pi, OpenCode
+  `npx skills` and its lockfile into the host account's `~/.agents/skills`, which Pi, OpenCode
   and Codex all read. Pi also reads `.agents/skills` in the repository.
 - **Vibe:** no public documentation says Vibe reads SKILL.md, so the `vibe-*` profiles get none.
 - **Cross-model review through the gateway:** no maintained collection does this over an

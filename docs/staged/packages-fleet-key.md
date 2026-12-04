@@ -19,7 +19,7 @@ repository needs them.
 
 ## On each host (omnigent-fleet `hosts/install.sh`, once the key exists)
 
-The worker account's secret store holds the key as `PACKAGES_KEY_FLEET`. The host service's
+Each host's secret store holds the key as `PACKAGES_KEY_FLEET`. The host service's
 environment, which sandboxed sessions inherit, points each package manager at the proxy:
 
 | Ecosystem | Setting |

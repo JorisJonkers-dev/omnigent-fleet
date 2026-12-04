@@ -319,6 +319,6 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 		grants = runnerGrantsComment
 	}
 	body, _ := yaml.Marshal(doc) // maps of strings and lists always marshal
-	note := fmt.Sprintf("# host role %s (%s); merge into ~/.omnigent/config.yaml of the worker account\n", h.Role, h.Name)
+	note := fmt.Sprintf("# host role %s (%s); merge into ~/.omnigent/config.yaml of the host's account\n", h.Role, h.Name)
 	return append([]byte(header+note+grants), body...)
 }

@@ -1,0 +1,88 @@
+#!/bin/sh
+# Make this machine a connected host of the fleet in one run, as your own account: toolchains,
+# secrets, Omnigent's host config, sign-in and the host service. Workers run as the same account;
+# Omnigent's OS sandbox (bubblewrap, Seatbelt) is what keeps them from your files and network.
+#
+#   sh hosts/bootstrap.sh --role desktop|laptop --inventory PATH [--launchers DIR]
+#
+# Each step is safe to re-run: it checks first and changes only what is missing. It stops at the
+# first step it cannot finish and prints the fix. The steps:
+#   1. mise, which installs the pinned worker toolchains
+#   2. hosts/secrets.sh --set: the gateway key, the package proxy key, an OpenCode sign-in
+#   3. hosts/install.sh --apply: the pinned clients, the toolchains, ~/.omnigent/config.yaml and
+#      ~/.omnigent/worker.env
+#   4. omnigent login, in the browser
+#   5. omnigent host enable, started with worker.env loaded: the service keeps the environment it
+#      was enabled with, so that is how worker sessions get the toolchains on PATH
+#   6. both checks again, and the host id to record in the inventory
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+
+role=''
+inventory=''
+launchers=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --role) role=$2; shift 2 ;;
+    --inventory) inventory=$2; shift 2 ;;
+    --launchers) launchers=$2; shift 2 ;;
+    *) echo "bootstrap.sh: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: bootstrap.sh --role desktop|laptop --inventory PATH [--launchers DIR]" >&2; exit 2; }
+case $inventory in
+  /*) ;;
+  *) inventory="$PWD/$inventory" ;;
+esac
+[ -f "$inventory" ] || { echo "bootstrap.sh: no inventory at $inventory" >&2; exit 2; }
+[ "$(id -u)" -ne 0 ] || { echo "bootstrap.sh: run it as your own account, not root" >&2; exit 2; }
+server=$(sed -n 's/^server:[[:space:]]*//p' "$inventory" | head -n1)
+[ -n "$server" ] || { echo "bootstrap.sh: the inventory names no server" >&2; exit 2; }
+
+step() { printf '\n== %s\n' "$1"; }
+install_args="--role $role --inventory $inventory"
+[ -z "$launchers" ] || install_args="$install_args --launchers $launchers"
+
+step "1/6 mise"
+if command -v mise >/dev/null 2>&1; then
+  echo "mise $(mise --version 2>/dev/null | head -n1)"
+else
+  curl -fsS https://mise.run | sh
+  PATH="$HOME/.local/bin:$PATH"
+  command -v mise >/dev/null 2>&1 || { echo "bootstrap.sh: mise did not install; see https://mise.jdx.dev" >&2; exit 1; }
+fi
+
+step "2/6 secrets"
+sh "$here/secrets.sh" --set || {
+  echo "bootstrap.sh: secrets are missing; fix the lines above and run this again" >&2
+  exit 1
+}
+
+step "3/6 clients, toolchains and host config"
+# shellcheck disable=SC2086 # install_args holds flags split on purpose; paths carry no spaces
+sh "$here/install.sh" $install_args --apply || {
+  echo "bootstrap.sh: prerequisites are missing; fix the lines above and run this again" >&2
+  exit 1
+}
+
+step "4/6 sign in to $server"
+omnigent login "$server"
+
+step "5/6 the host service"
+env_file="$HOME/.omnigent/worker.env"
+[ -f "$env_file" ] || { echo "bootstrap.sh: $env_file is missing; step 3 writes it" >&2; exit 1; }
+(
+  set -a
+  # shellcheck disable=SC1090 # written by install.sh
+  . "$env_file"
+  set +a
+  omnigent host enable --server "$server"
+)
+
+step "6/6 check"
+sh "$here/secrets.sh"
+# shellcheck disable=SC2086
+sh "$here/install.sh" $install_args >/dev/null
+echo "this host is enrolled. Record its host id in the inventory:"
+(cd "$repo" && go run ./cmd/omnifleet hosts --inventory "$inventory") || true

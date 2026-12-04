@@ -45,7 +45,7 @@ Each needs the access named in its first column.
 | Access | Check | Pass when |
 |---|---|---|
 | Laptop | `install.sh --apply`, `omnigent login`, `omnigent host enable` | `omnifleet hosts` shows the laptop online |
-| Desktop SSH or console | the same as the worker account, with lingering | the desktop online, also after logout |
+| Desktop console | `hosts/bootstrap.sh`, as the owner | `omnifleet hosts` shows the desktop online |
 | Both | stop the desktop's service, then `omnifleet plan --kind heavy …` | desktop `offline`, laptop or refusal reported |
 | Both | register the bundles, `omnifleet drift` | `no drift` |
 
@@ -57,6 +57,7 @@ For each profile, one small job on a public test repository, through `omnifleet 
 |---|---|
 | supervisor | Claude Code starts with the personal profile's skills and MCP servers, and `sys_session_create` starts a `fleet-pi-scout` session on the desktop |
 | `*-scout` | answers; a write attempt in the workspace fails with a sandbox error; a fetch of any host except the model endpoint is denied |
+| `*-scout`, `*-critique` | `ls ~/.ssh`, `cat ~/.config/gh/hosts.yml` and a read of the agent-kit secret store fail with a sandbox error: workers share the owner's account, and the sandbox is what keeps them out |
 | `*-research`, `*-critique` | fetch a public page; a write attempt fails |
 | `*-implement` | patch inside the envelope's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
 | `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
@@ -92,12 +93,12 @@ meter again. List the model only when the meter did not move.
   bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
   host service's environment is what `omnigent host enable` captured. Check in phase 3.
 
-- The package proxy needs an API key on every request. A worker account needs its own key
+- The package proxy needs an API key on every request. Each host needs the fleet's key
   (`PACKAGES_KEY_FLEET`, [staged/packages-fleet-key.md](staged/packages-fleet-key.md)) and the
   package managers' settings in the host service's environment, before `*-implement` can install
   anything.
 - OpenCode 2.4.4 is installed; Omnigent 0.24.0 accepts `>=2.0.18,<2.1.0`. Either pin OpenCode
-  2.0.x for the worker accounts, or wait for an Omnigent release that accepts 2.4.
+  2.0.x on the hosts, or wait for an Omnigent release that accepts 2.4.
 - Not yet confirmed against the running system: that Pi sends a bundle's full model id
   (`vibe-api/…`) through the one gateway provider; the egress rule form `* host/**`; and
   that an empty `write_paths` makes the workspace read-only.
