@@ -2,7 +2,7 @@
 version: "3"
 
 vars:
-  APP: template-go
+  APP: omnifleet
 
 tasks:
   default:
@@ -56,8 +56,25 @@ tasks:
     desc: Unit and integration tests (the integration build tag), held to every function
     cmd: sh scripts/coverage.sh integration
 
+  policy:
+    desc: The policy validates against the example inventory, and the committed bundles match it
+    cmds:
+      - go run ./cmd/{{.APP}} validate --inventory policy/inventory.example.yaml
+      - go run ./cmd/{{.APP}} render --check
+
+  render:
+    desc: Regenerate bundles/ from policy/
+    cmd: go run ./cmd/{{.APP}} render
+
+  intent:
+    desc: The deploy-kit Project file validates with the pinned deploy-kit (needs NODE_AUTH_TOKEN for GitHub Packages)
+    dir: tools/deploy-kit
+    cmds:
+      - npm ci --ignore-scripts --no-audit --no-fund
+      - npx --no-install deploy-kit validate ../../deploy/omnigent.project.yml ../../deploy/env
+
   build:
-    desc: Build the service binary
+    desc: Build the omnifleet binary
     env:
       CGO_ENABLED: "0"
     cmd: go build -trimpath -o bin/{{.APP}} ./cmd/{{.APP}}
@@ -73,6 +90,7 @@ tasks:
       - task: gen:check
       - task: test
       - task: test:integration
+      - task: policy
       - task: build
       - task: secrets
 
@@ -83,5 +101,5 @@ tasks:
       - golangci-lint run --fix ./...
 
   run:
-    desc: Run the service locally on :8080
-    cmd: go run ./cmd/{{.APP}}
+    desc: Run omnifleet with the given arguments, e.g. `task run -- plan --kind heavy --profile pi-free`
+    cmd: go run ./cmd/{{.APP}} {{.CLI_ARGS}}
