@@ -75,12 +75,20 @@ secret() {
   need "$name ($what)" "$fix"
 }
 
+# agent-kit mints this machine's gateway key (route `omnigent` in its registry) and stores it.
+kit_root=${AGENT_KIT_ROOT:-$HOME/Projects/JorisJonkers-dev/agent-kit}
+kit_keys="${XDG_DATA_HOME:-$HOME/.local/share}/agent-kit/bin/agent-kit-keys"
+kit_table="$kit_root/registry/generated/workstation-secrets.json"
+if [ "$set_values" = true ] && ! agent-kit-secret has OMNIGENT_GATEWAY_KEY >/dev/null 2>&1 \
+  && [ -x "$kit_keys" ] && [ -f "$kit_table" ]; then
+  "$kit_keys" --table "$kit_table" ensure </dev/tty || true
+fi
 secret OMNIGENT_GATEWAY_KEY "this machine's LiteLLM credential for the Pi routes" \
-  "issue it with agent-kit setup once the omnigent gateway route exists (docs/staged/gateway-credentials.md), then: sh hosts/secrets.sh --set"
+  "run agent-kit setup, which mints it (or: agent-kit-keys --table $kit_table ensure)"
 
 secret PACKAGES_KEY_FLEET "the package proxy key workers install dependencies with" \
-  "once the estate issues it (docs/staged/packages-fleet-key.md): sh hosts/secrets.sh --set, signed in to Vault, or paste it" \
-  packages-system/keys PACKAGES_KEY_FLEET
+  "sh hosts/secrets.sh --set, signed in to Vault (secret/packages-system/keys → fleet), or paste it" \
+  packages-system/keys fleet
 
 # OpenCode keeps its own sign-ins (Zen and the Go plan) in its auth file, not in the secret store.
 if command -v opencode >/dev/null 2>&1; then

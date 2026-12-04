@@ -86,7 +86,10 @@ routes:
     default_model: glm-5.3-flash
     # Free providers may keep prompts.
     data_scope: public
-    status: unverified
+    # Disabled: a host's Pi workers have one gateway credential, and agent-kit's registry lets no
+    # key hold the public-only `free` group next to the private `vibe-api` one. The fleet's free
+    # rungs run on OpenCode Zen instead.
+    status: disabled
     legacy: { harness: opencode, selection: "model-gateway step free-proxy" }
 
   - id: opencode-zen

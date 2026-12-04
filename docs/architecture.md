@@ -129,9 +129,11 @@ sandbox as a read path (`runner.sandbox_grants`): workers read the pinned toolch
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
 configuration and binaries from their homes. The cost is slower first builds.
 
-An accepted risk remains: both gateway routes share one credential and one egress host, so a
-prompt-injected `pi` worker on a private repository could call a `free/` model itself; the model
-choice is enforced at dispatch, not in the sandbox.
+Pi reaches the gateway with the host's one credential, `OMNIGENT_GATEWAY_KEY`, which holds only the
+`vibe-api` access group: a Pi worker cannot reach a free model, whatever its prompt says. The
+fleet's free rungs run on OpenCode Zen. The package proxy key reaches workers as an environment
+value, read from the secret store by `omnigent-fleet-host` at each service start and never written
+into the service definition; it grants reads of public packages only.
 
 ## Placement
 

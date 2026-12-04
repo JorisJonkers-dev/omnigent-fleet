@@ -451,7 +451,7 @@ func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", zenOnly)
 	gw := h.write("gw.json", `{"data":[]}`)
 	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", both, "--gateway-models", gw)
-	if !strings.Contains(h.out.String(), "free/") {
+	if !strings.Contains(h.out.String(), "vibe-api/") {
 		t.Fatal(h.out.String())
 	}
 	h.expectErr("needs --catalog", "models", "--policy", policyDir)
@@ -544,8 +544,8 @@ func TestDispatchRefusesAModelItsProfileCannotServe(t *testing.T) {
 	h := newHarness(t)
 	base := []string{"dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--envelope", envelope(h, true)}
 	h.expectErr(`no route of profile pi-scout serves model "nope/x"`, append(base, "--profile", "pi-scout", "--visibility", "public", "--model", "nope/x")...)
-	h.expectErr("public route", append(base, "--profile", "pi-scout", "--visibility", "private", "--model", "free/hy3-flash")...)
-	h.expectErr("the repository's visibility is unknown", append(base, "--profile", "pi-scout", "--visibility", "unknown", "--model", "free/hy3-flash")...)
+	h.expectErr("public route", append(base, "--profile", "opencode-scout", "--visibility", "private", "--model", "opencode/hy4-flash-free")...)
+	h.expectErr("the repository's visibility is unknown", append(base, "--profile", "opencode-scout", "--visibility", "unknown", "--model", "opencode/hy4-flash-free")...)
 }
 
 func TestDispatchRefusesAWorkerJobWithoutAModel(t *testing.T) {
@@ -555,8 +555,8 @@ func TestDispatchRefusesAWorkerJobWithoutAModel(t *testing.T) {
 		name string
 		args []string
 	}{
-		{"an implementer's job", []string{"--profile", "pi-implement", "--envelope", envelope(h, false)}},
-		{"a scout's dry run", []string{"--profile", "pi-scout", "--envelope", envelope(h, true), "--dry-run"}},
+		{"an implementer's job", []string{"--profile", "opencode-implement", "--envelope", envelope(h, false)}},
+		{"a scout's dry run", []string{"--profile", "opencode-scout", "--envelope", envelope(h, true), "--dry-run"}},
 		{"a Vibe critique, whose vendor must be known", []string{"--profile", "vibe-critique", "--envelope", envelope(h, true), "--writer-vendor", "glm", "--dry-run"}},
 	}
 	for _, tc := range cases {

@@ -122,9 +122,23 @@ tools_root=$(printf '%s\n' "$config" | awk '/read_paths:/ { g = 1; next } g && $
 worker_env="# The environment the host service starts every worker session with: the mise shims
 # first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
 # session home. Neither systemd's EnvironmentFile nor launchd expands variables, so PATH is
-# written out in full. The package proxy settings join this file once the fleet's proxy key
-# exists (docs/staged/packages-fleet-key.md).
+# written out in full. The package proxy settings are not here: omnigent-fleet-host adds them at
+# service start, from the secret store.
 PATH=$tools_root/shims:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+# The host service's entry point, on PATH: hosts/bootstrap.sh enables the service through it.
+wrapper="$HOME/.local/bin/omnigent-fleet-host"
+if [ "$apply" = true ]; then
+  mkdir -p "$HOME/.local/bin"
+  if cmp -s "$here/omnigent-fleet-host" "$wrapper"; then
+    echo "$wrapper is current"
+  else
+    cp "$here/omnigent-fleet-host" "$wrapper" && chmod 755 "$wrapper"
+    echo "wrote $wrapper"
+  fi
+elif ! cmp -s "$here/omnigent-fleet-host" "$wrapper"; then
+  echo "--- $wrapper would be written (the host service's entry point)"
+fi
 
 worker_env_file="$HOME/.omnigent/worker.env"
 if [ "$apply" = true ]; then

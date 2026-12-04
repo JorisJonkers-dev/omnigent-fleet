@@ -309,3 +309,12 @@ func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
 		t.Fatalf("acp agents not in name order:\n%s", cfg)
 	}
 }
+
+func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
+	p := repoPolicy(t)
+	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "both", Routes: []string{"vibe-api", "free"}})
+	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if n := strings.Count(cfg, "kind: gateway"); n != 1 {
+		t.Errorf("%d gateway providers, want 1:\n%s", n, cfg)
+	}
+}

@@ -35,7 +35,7 @@ fix. Each step checks first, so re-run it after a fix:
 3. `hosts/install.sh --apply`: the pinned clients, the toolchains, `~/.omnigent/config.yaml` and
    `~/.omnigent/worker.env`.
 4. `omnigent login`, in the browser.
-5. `omnigent host enable`, started with `worker.env` loaded.
+5. `omnigent host enable`, through `omnigent-fleet-host`.
 6. Both checks again, and the host list.
 
 `hosts/secrets.sh` checks what your account's secret store holds: `OMNIGENT_GATEWAY_KEY`
@@ -47,9 +47,12 @@ printed.
 With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
 writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
 first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
-session home. `omnigent host enable` writes the environment it was started with into the
-service (a systemd user unit on Linux, a LaunchAgent on macOS), which is why step 5 loads the file
-first. After a change to `worker.env`, run step 5 again.
+session home. It also copies `hosts/omnigent-fleet-host` to `~/.local/bin`. Step 5 enables the
+service (a systemd user unit on Linux, a LaunchAgent on macOS) with `OMNIGENT_WRAPPER_COMMAND`
+naming that wrapper, so the service starts through it: at every start it loads `worker.env` and
+reads `PACKAGES_KEY_FLEET` from the secret store into the package managers' settings. No key is
+written into the service definition. A change to `worker.env` takes effect at the next service
+start.
 
 The service runs while you are logged in: the host's secrets live in the login Keychain or the
 Secret Service, which unlock at login. Both hosts are `always_on: false`, and placement falls back
