@@ -93,8 +93,8 @@ meter again. List the model only when the meter did not move.
   bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
   host service's environment is what `omnigent host enable` captured. Check in phase 3.
 
-- The package proxy needs an API key on every request. Each host's secret store holds the fleet's
-  key (`PACKAGES_KEY_FLEET`, Vault `secret/packages-system/keys` → `fleet`), and
+- The package proxy needs an API key on every request. Each host uses the workstation key agent-kit
+  setup writes (`~/.config/jorisjonkers/packages-token`), and
   `omnigent-fleet-host` puts the Go, PyPI, npm, Cargo and RubyGems settings in the service's
   environment at each start. Check in phase 3 that a `*-implement` session installs one package of
   each. Gradle and Maven are not covered: their proxy settings live in files the private session

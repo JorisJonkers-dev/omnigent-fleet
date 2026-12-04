@@ -4,9 +4,10 @@
 # builds the worker environment at every start:
 #
 # - ~/.omnigent/worker.env: PATH with the mise shims first (written by hosts/install.sh).
-# - The package proxy settings, with the fleet's proxy key read from the secret store
-#   (PACKAGES_KEY_FLEET). Read at start, never written into the service definition. Without the
-#   key, workers start without the proxy settings and a *-implement session cannot install.
+# - The package proxy settings, with the workstation's proxy key that agent-kit setup writes to
+#   $XDG_CONFIG_HOME/jorisjonkers/packages-token. Read at start, never written into the service
+#   definition. Without the key, workers start without the proxy settings and a *-implement
+#   session cannot install.
 #
 # hosts/install.sh --apply copies this file to ~/.local/bin. The gateway key is not read here:
 # Omnigent's gateway provider runs `agent-kit-secret get OMNIGENT_GATEWAY_KEY` itself.
@@ -21,7 +22,8 @@ if [ -f "$env_file" ]; then
 fi
 
 proxy=packages.jorisjonkers.dev
-if key=$(agent-kit-secret get PACKAGES_KEY_FLEET 2>/dev/null) && [ -n "$key" ]; then
+token="${XDG_CONFIG_HOME:-$HOME/.config}/jorisjonkers/packages-token"
+if [ -s "$token" ] && key=$(tr -d '[:space:]' <"$token") && [ -n "$key" ]; then
   # The proxy's gate takes `Authorization: Basic base64(packages:<key>)` or `Bearer <key>`
   # (estate platform/packages/config/gate.yml). Sessions have a private home, so every setting
   # travels in the environment rather than in a netrc or an npmrc.
@@ -42,7 +44,7 @@ if key=$(agent-kit-secret get PACKAGES_KEY_FLEET 2>/dev/null) && [ -n "$key" ]; 
   # Bundler's mirror setting has a name the shell cannot export; env passes it below.
   exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$basic/gem/" omnigent "$@"
 else
-  echo "omnigent-fleet-host: PACKAGES_KEY_FLEET is not in the secret store; workers start without the package proxy" >&2
+  echo "omnigent-fleet-host: no package proxy key at $token (run agent-kit setup); workers start without the package proxy" >&2
 fi
 
 exec omnigent "$@"
