@@ -1,6 +1,6 @@
 #!/bin/sh
-# The secrets one connected host's worker account holds, checked and, with --set, written.
-# Run it as the account that runs the workers, after hosts/install.sh. The server's own secrets
+# The secrets a connected host's account holds, checked and, with --set, written. Run it as your
+# own account; hosts/bootstrap.sh runs it. The server's own secrets
 # live in Vault and are written by the estate's bootstrap/secrets.sh (--only omnigent).
 #
 #   sh hosts/secrets.sh                 check only: say what is missing and how to fix it

@@ -24,7 +24,7 @@
 - **Sign-in.** OIDC against auth-api, as Grimoire does. The edge is anonymous, and the server
   enforces sign-in itself, so CLI hosts and WebSockets work without a forward-auth hop.
 - **Connected hosts.** The desktop and the laptop each run `omnigent host` as a per-user service,
-  for the account that runs the workers. Every session runs in Omnigent's OS sandbox on that
+  as the owner's own account. Every session runs in Omnigent's OS sandbox on that
   host: bubblewrap on Linux, Seatbelt on macOS.
 - **Managed sandboxes** on the cluster are designed in but disabled. See "Deferred" below.
 - **Clients.** The web UI is served by the server itself; the macOS desktop app and the mobile
@@ -118,8 +118,10 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
   and GitHub reads. `web` allows any host. Egress outside the list is denied by Omnigent's proxy.
 - Each session starts in a fresh workspace, `<workspace_root>/<task id>-<UTC timestamp>`. A
   restart is a fresh session, never a resume of a half-written tree.
-- The workers' account on the desktop is a dedicated user, so the sandbox's reads of `$HOME` see
-  no owner credentials.
+- Workers run as the owner's account on both hosts; there is no separate worker account. The
+  sandbox is the boundary: a session reads only its workspace, the toolchains and Omnigent's own
+  package, and writes only its workspace, so the owner's home and credentials stay out of reach.
+  Phase 3 of verification.md checks it.
 
 The host's inventory names a `tools_root`, and the rendered host config grants it to every
 sandbox as a read path (`runner.sandbox_grants`): workers read the pinned toolchains from

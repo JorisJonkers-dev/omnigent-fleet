@@ -19,22 +19,26 @@ production credentials, billing, or estate changes.
 
 ## 2. Enrol a connected host
 
-On the host, as the account that runs the workers (on the desktop, a dedicated user; on the
-laptop, the owner's account):
+On the host, as your own account (workers run as the same account, inside Omnigent's OS
+sandbox), after agent-kit setup:
 
 ```sh
-curl https://mise.run | sh                                      # mise, for the worker toolchains
 inv=~/Projects/JorisJonkers-dev/omnigent-fleet-private/inventory.yaml
-sh hosts/install.sh --role desktop --inventory "$inv"            # check only
-# fix each "missing:" line, then:
-sh hosts/install.sh --role desktop --inventory "$inv" --apply    # writes ~/.omnigent/config.yaml
-sh hosts/secrets.sh                                             # check the worker's secrets
-sh hosts/secrets.sh --set                                       # store the missing ones
-omnigent login https://omnigent.jorisjonkers.dev
-omnigent host enable --server https://omnigent.jorisjonkers.dev
+sh hosts/bootstrap.sh --role desktop --inventory "$inv"
 ```
 
-`hosts/secrets.sh` checks what the worker account's secret store holds: `OMNIGENT_GATEWAY_KEY`
+`hosts/bootstrap.sh` runs every step below and stops at the first one it cannot finish, with the
+fix. Each step checks first, so re-run it after a fix:
+
+1. mise, installed when missing.
+2. `hosts/secrets.sh --set`.
+3. `hosts/install.sh --apply`: the pinned clients, the toolchains, `~/.omnigent/config.yaml` and
+   `~/.omnigent/worker.env`.
+4. `omnigent login`, in the browser.
+5. `omnigent host enable`, started with `worker.env` loaded.
+6. Both checks again, and the host list.
+
+`hosts/secrets.sh` checks what your account's secret store holds: `OMNIGENT_GATEWAY_KEY`
 (this machine's gateway credential) and `PACKAGES_KEY_FLEET` (the package proxy key, copied from
 Vault when the vault CLI is signed in), and that OpenCode has a sign-in. With `--set` it asks for
 each missing value without echoing it and stores it with `agent-kit-secret put`; values are never
@@ -43,15 +47,13 @@ printed.
 With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
 writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
 first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
-session home. Make the host service load it, or the workers do not see the shims:
+session home. `omnigent host enable` writes the environment it was started with into the
+service (a systemd user unit on Linux, a LaunchAgent on macOS), which is why step 5 loads the file
+first. After a change to `worker.env`, run step 5 again.
 
-- Linux: add `EnvironmentFile=%h/.omnigent/worker.env` to the `[Service]` section of the user's
-  `omnigent-host` unit (`systemctl --user daemon-reload` afterwards).
-- macOS: add an `EnvironmentVariables` dict with the file's values to the service's launchd
-  plist (`launchctl` does not read env files).
-
-On the desktop the worker account needs lingering, so its service runs without a login session.
-On NixOS that is `users.users.<worker>.linger = true` in nix-config.
+The service runs while you are logged in: the host's secrets live in the login Keychain or the
+Secret Service, which unlock at login. Both hosts are `always_on: false`, and placement falls back
+when one is offline.
 
 Then read the host id with `omnifleet hosts --inventory "$inv"`, write it to the host's
 `host_id` in the private inventory, and commit there.
@@ -147,7 +149,7 @@ Project back to an earlier release with the estate rollback procedure.
 |---|---|
 | `plan` says `offline` | `omnigent host status` on the host; the service's log (`journalctl --user -u omnigent-host` or `~/Library/Logs`) |
 | `plan` says `not registered with the server yet` | The inventory's `host_id` is empty; see section 2 |
-| A Pi session fails on its first call | `agent-kit-secret get OMNIGENT_GATEWAY_KEY >/dev/null` as the worker account |
+| A Pi session fails on its first call | `agent-kit-secret get OMNIGENT_GATEWAY_KEY >/dev/null` |
 | An OpenCode session refuses to start | The installed OpenCode is outside the range in `hosts/versions.env` |
 | `drift` lists a bundle | Register it again (section 3) |
 | Sign-in loops | The redirect URI in auth-api must be exactly `https://omnigent.jorisjonkers.dev/auth/callback` |

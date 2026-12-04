@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prepare this machine as one connected host of the fleet, as the account that runs the workers.
+# Prepare this machine as one connected host of the fleet, as your own account (hosts/bootstrap.sh runs it).
 #
 #   sh hosts/install.sh --role desktop|laptop --inventory PATH [--launchers DIR] [--apply]
 #
@@ -107,10 +107,10 @@ if awk '/harness: opencode-native/ { h = 1 } /^[[:space:]]*status:/ { if (h && $
   if command -v opencode >/dev/null 2>&1; then
     have=$(opencode --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
     if ! version_ge "$have" "$OPENCODE_MIN" || version_ge "$have" "$OPENCODE_BELOW"; then
-      need "opencode >=$OPENCODE_MIN,<$OPENCODE_BELOW (have $have)" "install a matching OpenCode for the worker account, or leave the OpenCode profiles out of this host's inventory entry"
+      need "opencode >=$OPENCODE_MIN,<$OPENCODE_BELOW (have $have)" "install a matching OpenCode, or leave the OpenCode profiles out of this host's inventory entry"
     fi
   else
-    need "opencode >=$OPENCODE_MIN,<$OPENCODE_BELOW" "install OpenCode for the worker account"
+    need "opencode >=$OPENCODE_MIN,<$OPENCODE_BELOW" "install OpenCode"
   fi
 fi
 
