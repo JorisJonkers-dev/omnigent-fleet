@@ -46,9 +46,25 @@ step() { printf '\n== %s\n' "$1"; }
 install_args="--role $role --inventory $inventory"
 [ -z "$launchers" ] || install_args="$install_args --launchers $launchers"
 
+# shellcheck source=hosts/versions.env
+. "$here/versions.env"
+mise_version() { mise --version 2>/dev/null | grep -Eo '^[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
+mise_current() {
+  [ "$(printf '%s\n%s\n' "$MISE_MIN" "$(mise_version)" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$MISE_MIN" ]
+}
+
 step "1/6 mise"
 if command -v mise >/dev/null 2>&1; then
-  echo "mise $(mise --version 2>/dev/null | head -n1)"
+  if ! mise_current; then
+    echo "mise $(mise_version) is older than $MISE_MIN; upgrading"
+    if command -v brew >/dev/null 2>&1 && brew list --formula mise >/dev/null 2>&1; then
+      brew upgrade mise
+    else
+      mise self-update --yes
+    fi
+  fi
+  mise_current || { echo "bootstrap.sh: mise $(mise_version) is older than $MISE_MIN; upgrade it and run this again" >&2; exit 1; }
+  echo "mise $(mise_version)"
 else
   curl -fsS https://mise.run | sh
   PATH="$HOME/.local/bin:$PATH"
