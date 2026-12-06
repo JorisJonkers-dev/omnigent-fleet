@@ -226,7 +226,23 @@ migrate_vibe() {
   did "Vibe: $sessions sessions"
 }
 
+# need CMD PACKAGE: CMD on PATH. NixOS hosts may lack rsync or sqlite3; there they come from
+# nixpkgs for this run, without a deploy.
+need() {
+  command -v "$1" >/dev/null 2>&1 && return 0
+  if command -v nix >/dev/null 2>&1; then
+    for out in $(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths "nixpkgs#$2" 2>/dev/null); do
+      [ -x "$out/bin/$1" ] && { PATH="$out/bin:$PATH"; note "$1 from nixpkgs, for this run"; return 0; }
+    done
+  fi
+  miss "$1, which the migration needs" "install $2 and run this again"
+  return 1
+}
+
 migrate_history() {
+  for tool in rsync:rsync sqlite3:sqlite python3:python3 perl:perl; do
+    need "${tool%%:*}" "${tool#*:}" || return 0
+  done
   stage=$(mktemp -d "${TMPDIR:-/tmp}/fleet-migrate.XXXXXX")
   chmod 700 "$stage"
   # shellcheck disable=SC2064 # the path is fixed now
