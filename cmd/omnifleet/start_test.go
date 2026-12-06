@@ -569,3 +569,25 @@ func TestThePolicyDirectoryComesFromTheEnvironment(t *testing.T) {
 	h.vars["OMNIFLEET_POLICY"] = policyDir
 	h.expect(0, "validate")
 }
+
+func TestHarnessConfigPrintsAWorkersOpenCodeAndVibeConfigs(t *testing.T) {
+	h := newHarness(t)
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.srv.answers["GET /models"] = gatewayList
+	secrets := filepath.Join(h.dir, "secrets")
+	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "k\n")
+	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
+	if !strings.Contains(h.out.String(), `"litellm-opencode-go"`) || !strings.Contains(h.out.String(), "qwen3.8-flash") {
+		t.Fatal(h.out.String())
+	}
+	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "vibe")
+	if !strings.Contains(h.out.String(), "LITELLM_OMNIGENT_VIBE_KEY") {
+		t.Fatal(h.out.String())
+	}
+	h.expectErr("needs --secrets-dir", "harness-config", "--policy", policyDir, "--harness", "opencode")
+	h.expectErr(`unknown harness "x"`, "harness-config", "--policy", policyDir, "--harness", "x")
+	h.expect(1, "harness-config", "--policy", h.dir, "--harness", "vibe")
+	h.expect(1, "harness-config", "--bogus")
+	h.srv.answers["GET /models"] = "nope"
+	h.expectErr("gateway model list", "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
+}

@@ -38,6 +38,8 @@ type Native struct {
 	// Launcher is the command, on the host's launcher directory, that starts the client signed
 	// in to this route's account.
 	Launcher string `yaml:"launcher"`
+	// Credential, on a route whose endpoint is the gateway, is the key its launcher reads.
+	Credential string `yaml:"credential"`
 }
 
 // Gateway is a route through the estate's model gateway. The gateway holds the upstream

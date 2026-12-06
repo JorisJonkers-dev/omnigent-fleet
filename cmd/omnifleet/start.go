@@ -31,6 +31,8 @@ const usage = `omnifleet: the fleet's policy, bundles and model routing for Omni
   render      [--policy DIR] [--out DIR] [--check]       write bundles/ from the policy
   host-config --inventory FILE --role ROLE --launchers DIR
                                                          print a host's ~/.omnigent/config.yaml
+  harness-config --harness opencode|vibe --secrets-dir DIR
+                                                         print a worker account's OpenCode or Vibe config
   hosts       [--server URL]                             list connected hosts
   drift       [--policy DIR] [--server URL]              compare bundles with registered agents
   models      --catalog FILE [--gateway-models FILE]     check model ids against models.dev's
@@ -71,13 +73,14 @@ func start(ctx context.Context, args []string, e env) int {
 		return 2
 	}
 	commands := map[string]func(context.Context, []string, env) error{
-		"validate":    cmdValidate,
-		"render":      cmdRender,
-		"host-config": cmdHostConfig,
-		"hosts":       cmdHosts,
-		"models":      cmdModels,
-		"resolve":     cmdResolve,
-		"drift":       cmdDrift,
+		"validate":       cmdValidate,
+		"render":         cmdRender,
+		"host-config":    cmdHostConfig,
+		"harness-config": cmdHarnessConfig,
+		"hosts":          cmdHosts,
+		"models":         cmdModels,
+		"resolve":        cmdResolve,
+		"drift":          cmdDrift,
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
@@ -225,6 +228,38 @@ func cmdRender(_ context.Context, args []string, e env) error {
 	}
 	_, _ = fmt.Fprintf(e.stdout, "%d bundle files, %d changed\n", len(files), len(stale))
 	return nil
+}
+
+// cmdHarnessConfig prints a worker account's OpenCode config (opencode.json, with every model the
+// gateway lists to the worker's keys) or the config.toml of its Vibe home.
+func cmdHarnessConfig(ctx context.Context, args []string, e env) error {
+	var c common
+	fs := newFlags("harness-config", e, &c)
+	harness := fs.String("harness", "", "opencode or vibe")
+	secrets := fs.String("secrets-dir", "", "the worker account's directory of secret files")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	p, err := policy.Load(c.policyDir)
+	if err != nil {
+		return err
+	}
+	switch *harness {
+	case "opencode":
+		if *secrets == "" {
+			return errors.New("harness-config opencode needs --secrets-dir")
+		}
+		ids, _, err := gatewayIDs(ctx, e, p, *secrets)
+		if err != nil {
+			return err
+		}
+		_, err = e.stdout.Write(render.OpenCodeConfig(p, ids, *secrets))
+		return err
+	case "vibe":
+		_, err = e.stdout.Write(render.VibeConfig(p))
+		return err
+	}
+	return fmt.Errorf("unknown harness %q: opencode or vibe", *harness)
 }
 
 func cmdHostConfig(_ context.Context, args []string, e env) error {
@@ -594,7 +629,8 @@ func liveGateway(ctx context.Context, e env, p policy.Policy, now time.Time) (st
 	if info, err := os.Stat(path); err == nil && now.Sub(info.ModTime()) < gatewayMaxAge {
 		return path, nil
 	}
-	ids, held, err := gatewayIDs(ctx, e, p)
+	secrets := or(e.getenv("OMNIFLEET_SECRETS_DIR"), filepath.Join(e.getenv("HOME"), ".config", "omnigent-worker"))
+	ids, held, err := gatewayIDs(ctx, e, p, secrets)
 	if err != nil || !held {
 		return "", err
 	}
@@ -616,8 +652,7 @@ func liveGateway(ctx context.Context, e env, p policy.Policy, now time.Time) (st
 
 // gatewayIDs is the union of the gateway's model lists over every key the policy names that has
 // a file in the secrets directory, and whether there was one.
-func gatewayIDs(ctx context.Context, e env, p policy.Policy) ([]string, bool, error) {
-	secrets := or(e.getenv("OMNIFLEET_SECRETS_DIR"), filepath.Join(e.getenv("HOME"), ".config", "omnigent-worker"))
+func gatewayIDs(ctx context.Context, e env, p policy.Policy, secrets string) ([]string, bool, error) {
 	url := or(e.getenv("OMNIFLEET_GATEWAY_URL"), p.Routes.Endpoints["gateway"]) + "/models"
 	var out []string
 	held := false
@@ -650,6 +685,9 @@ func credentials(p policy.Policy) []string {
 	for _, r := range p.Routes.Routes {
 		if r.Gateway != nil && r.Gateway.Credential != "" {
 			names = append(names, r.Gateway.Credential)
+		}
+		if r.Native != nil && r.Native.Credential != "" {
+			names = append(names, r.Native.Credential)
 		}
 	}
 	return names

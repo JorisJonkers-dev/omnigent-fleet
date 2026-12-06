@@ -53,7 +53,7 @@ routes:
     # Vibe itself, over ACP, on the gateway provider agent-kit writes into the Vibe home
     # (`litellm-vibe-cli`, on agent-kit's existing Vibe credential). The gateway spreads `vibe/<id>`
     # over both plan accounts and moves to the other when one is spent, so the fleet names one route.
-    native: { endpoint: gateway, launcher: vibe-acp }
+    native: { endpoint: gateway, launcher: vibe-acp, credential: LITELLM_OMNIGENT_VIBE_KEY }
     models:
       - litellm-vibe-cli/mistral-vibe-cli-with-tools
       - litellm-vibe-cli/mistral-medium

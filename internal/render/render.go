@@ -316,7 +316,7 @@ type HostOptions struct {
 	Launchers string
 	// SecretsDir, when set, makes the config a worker account's: its gateway credential is read
 	// from the file of that name in this directory, because a background account's keychain is
-	// locked, and it has no ACP agents, whose launchers come with agent-kit setup.
+	// locked. Its launchers are the fleet's own (hosts/claude-personal, hosts/vibe-acp).
 	SecretsDir string
 }
 
@@ -334,8 +334,6 @@ func (c *hostConfig) add(r policy.Route) {
 	switch {
 	case r.Harness == "claude-native":
 		c.harness["claude-native"] = map[string]any{"command": c.launchers + "/" + r.Native.Launcher}
-	case strings.HasPrefix(r.Harness, "acp:") && c.secrets != "":
-		// A worker account has no agent-kit, so no ACP launcher.
 	case strings.HasPrefix(r.Harness, "acp:"):
 		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
 	case r.Harness == "pi" && c.gateway == nil:
