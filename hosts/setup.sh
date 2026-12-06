@@ -111,6 +111,21 @@ worker_phase() {
   PATH="$bin:$PATH"
   log="$HOME/.local/state/omnigent-worker"
   mkdir -p "$log"
+  # NixOS: precompiled toolchains run through nix-ld. mise finds it by NIX_LD, which this clean
+  # environment lacks, and without it compiles node, python and ruby from source, which fails
+  # with no compiler on the host. The same variables go into every worker session (4c).
+  nix_ld=''
+  if [ -e /etc/NIXOS ] && [ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]; then
+    NIX_LD=/run/current-system/sw/share/nix-ld/lib/ld.so
+    NIX_LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib
+    MISE_ALL_COMPILE=false
+    export NIX_LD NIX_LD_LIBRARY_PATH MISE_ALL_COMPILE
+    nix_ld="
+NIX_LD=$NIX_LD
+NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
+  elif [ -e /etc/NIXOS ]; then
+    miss "nix-ld" "enable programs.nix-ld in nix-config (devWorkstation does) and deploy"
+  fi
 
   section "  4a toolchains and clients"
   have=$(mise --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
@@ -277,7 +292,7 @@ PATH=$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_v
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
-OMNIFLEET_SECRETS_DIR=$secrets$opencode_skip" "the session environment"
+OMNIFLEET_SECRETS_DIR=$secrets$nix_ld$opencode_skip" "the session environment"
 
   section "  4d sign-ins"
   for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
