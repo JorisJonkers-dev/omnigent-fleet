@@ -311,12 +311,17 @@ type HostOptions struct {
 	// Launchers is the directory holding agent-kit's launchers on the host (claude-personal,
 	// vibe-acp, vibe-study-acp), by absolute path: a service resolves no shell alias.
 	Launchers string
+	// SecretsDir, when set, makes the config a worker account's: its gateway credential is read
+	// from the file of that name in this directory, because a background account's keychain is
+	// locked, and it has no ACP agents, whose launchers come with agent-kit setup.
+	SecretsDir string
 }
 
 // hostConfig collects one host's configuration, route by route.
 type hostConfig struct {
 	p         policy.Policy
 	launchers string
+	secrets   string
 	gateway   map[string]any
 	acp       []map[string]any
 	harness   map[string]any
@@ -326,6 +331,8 @@ func (c *hostConfig) add(r policy.Route) {
 	switch {
 	case r.Harness == "claude-native":
 		c.harness["claude-native"] = map[string]any{"command": c.launchers + "/" + r.Native.Launcher}
+	case strings.HasPrefix(r.Harness, "acp:") && c.secrets != "":
+		// A worker account has no agent-kit, so no ACP launcher.
 	case strings.HasPrefix(r.Harness, "acp:"):
 		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
 	case r.Gateway != nil && c.gateway == nil:
@@ -333,7 +340,7 @@ func (c *hostConfig) add(r policy.Route) {
 		// account. The provider names the route's default model only when the route has one.
 		openai := map[string]any{
 			"base_url":     c.p.Routes.Endpoints["gateway"],
-			"auth_command": "agent-kit-secret get " + c.p.Routes.GatewayCredential,
+			"auth_command": c.authCommand(),
 			"wire_api":     "chat",
 		}
 		if m := Model(r); m != "" {
@@ -347,6 +354,15 @@ func (c *hostConfig) add(r policy.Route) {
 	}
 }
 
+// authCommand reads the host's gateway credential: from the secret store, or from a worker
+// account's secret file.
+func (c *hostConfig) authCommand() string {
+	if c.secrets != "" {
+		return "cat " + c.secrets + "/" + c.p.Routes.GatewayCredential
+	}
+	return "agent-kit-secret get " + c.p.Routes.GatewayCredential
+}
+
 // runnerGrantsComment explains the sandbox_grants block above it.
 const runnerGrantsComment = "# Workers read the toolchains and write only their workspace: the sandbox grants every worker these paths.\n"
 
@@ -354,7 +370,7 @@ const runnerGrantsComment = "# Workers read the toolchains and write only their 
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
 // for the coordinator.
 func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
-	c := &hostConfig{p: p, launchers: o.Launchers, harness: map[string]any{}}
+	c := &hostConfig{p: p, launchers: o.Launchers, secrets: o.SecretsDir, harness: map[string]any{}}
 	seen := map[string]bool{}
 	for _, pr := range p.Profiles.Profiles {
 		for _, rid := range pr.Routes {

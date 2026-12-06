@@ -232,6 +232,7 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 	fs := newFlags("host-config", e, &c)
 	role := fs.String("role", "", "host role in the inventory")
 	launchers := fs.String("launchers", "", "absolute directory of agent-kit's launchers on the host, e.g. /home/<worker>/.local/bin")
+	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store; leaves out the ACP agents, which need agent-kit")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -247,7 +248,7 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 		return fmt.Errorf("no host with role %q", *role)
 	}
 	// A validated inventory names only declared profiles, so the render cannot fail here.
-	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers})
+	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers, SecretsDir: *secrets})
 	_, _ = e.stdout.Write(body)
 	return nil
 }

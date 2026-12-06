@@ -1,19 +1,25 @@
 #!/bin/sh
-# Prepare this machine as one connected host of the fleet, as your own account (hosts/bootstrap.sh runs it).
+# Prepare the worker account as one connected host of the fleet. hosts/worker-bootstrap.sh runs it
+# as that account; never run it as the owner, whose home a session would then see.
 #
-#   sh hosts/install.sh --role desktop|laptop --inventory PATH [--launchers DIR] [--apply]
+#   sh hosts/install.sh --role desktop|laptop --inventory PATH [--apply]
 #
-# Without --apply it only checks: the pinned clients, the worker toolchains, agent-kit's launchers
-# and secret reader, and what ~/.omnigent/config.yaml and ~/.omnigent/worker.env would become.
-# With --apply it also installs what is missing (the omnigent client, the worker toolchains with
-# pi) and writes those files. Both files are generated: one with other content is replaced, and
-# the old one is kept as *.bak.
+# Without --apply it only checks: the worker toolchains (with Pi and Claude Code), the omnigent
+# client, OpenCode, the worker account's secret files, and what ~/.omnigent/config.yaml and
+# ~/.omnigent/worker.env would become. With --apply it also installs what is missing, copies the
+# host service's scripts to ~/.local/bin and writes those files. Both files are generated: one with
+# other content is replaced, and the old one is kept as *.bak.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 # shellcheck source=hosts/versions.env
 . "$here/versions.env"
+# shellcheck source=hosts/proxy-env.sh
+. "$here/proxy-env.sh"
+# The worker account's own installs go through the package proxy too, when it holds the key.
+proxy_env || true
+secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
 
 role=''
 inventory=''
@@ -23,12 +29,12 @@ while [ $# -gt 0 ]; do
   case $1 in
     --role) role=$2; shift 2 ;;
     --inventory) inventory=$2; shift 2 ;;
-    --launchers) launchers=$2; shift 2 ;;
     --apply) apply=true; shift ;;
     *) echo "install.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: install.sh --role ROLE --inventory PATH [--launchers DIR] [--apply]" >&2; exit 2; }
+[ "$(id -u)" -ne 0 ] || { echo "install.sh: run it as the worker account, not root" >&2; exit 2; }
+[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: install.sh --role ROLE --inventory PATH [--apply]" >&2; exit 2; }
 
 # The omnifleet helper below runs from the repository, so a relative --inventory would break there.
 case $inventory in
@@ -45,39 +51,6 @@ version_ge() {
 }
 
 omnifleet() { (cd "$repo" && go run ./cmd/omnifleet "$@"); }
-
-config=$(omnifleet host-config --inventory "$inventory" --role "$role" --launchers "$launchers")
-
-omnigent_version() { command -v omnigent >/dev/null 2>&1 && omnigent --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
-have=$(omnigent_version || true)
-# Through the package proxy, which holds a release back for 7 days. OMNIFLEET_OMNIGENT_FROM_PYPI=1
-# installs the pinned client from pypi.org instead, for the days the server runs a release the
-# proxy does not serve yet.
-if [ "$have" != "$OMNIGENT_VERSION" ] && [ "$apply" = true ] && command -v uv >/dev/null 2>&1; then
-  if [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" = 1 ]; then
-    uv tool install --force --default-index https://pypi.org/simple "omnigent==$OMNIGENT_VERSION" || true
-  else
-    uv tool install --force "omnigent==$OMNIGENT_VERSION" || true
-  fi
-  PATH="$HOME/.local/bin:$PATH"
-  have=$(omnigent_version || true)
-fi
-[ "$have" = "$OMNIGENT_VERSION" ] || need "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" \
-  "the package proxy may still hold it back (7 days from release); OMNIFLEET_OMNIGENT_FROM_PYPI=1 installs it from pypi.org"
-
-
-command -v agent-kit-secret >/dev/null 2>&1 || need agent-kit-secret "run agent-kit setup for this account"
-
-# Each launcher the rendered config names must exist and be executable.
-for cmd in $(printf '%s\n' "$config" | sed -n 's/^[[:space:]]*-\{0,1\}[[:space:]]*command:[[:space:]]*//p'); do
-  [ -x "$cmd" ] || need "$cmd" "run agent-kit setup for this account; it installs claude-personal, vibe-acp and vibe-study-acp"
-done
-
-# Each credential a gateway provider reads must be in the secret store. Only presence is checked;
-# the value is never printed.
-for name in $(printf '%s\n' "$config" | sed -n 's/.*auth_command: agent-kit-secret get //p'); do
-  agent-kit-secret get "$name" >/dev/null 2>&1 || need "secret $name" "agent-kit-secret set $name (a gateway credential the owner issues)"
-done
 
 # The worker toolchains come from mise (hosts/workers/mise.toml), and the rendered host config
 # grants every worker read access to them. Trust is local metadata, so it is safe in check mode.
@@ -105,6 +78,60 @@ else
   need mise "curl https://mise.run | sh"
 fi
 
+# The pinned toolchains come first on this script's PATH: uv installs the omnigent client, go runs
+# omnifleet, and claude and pi are the clients.
+if command -v mise >/dev/null 2>&1; then
+  tools=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tools=''
+  [ -z "$tools" ] || PATH="$tools:$PATH"
+fi
+
+config=$(omnifleet host-config --inventory "$inventory" --role "$role" --launchers "$launchers" --secrets-dir "$secrets")
+
+omnigent_version() { command -v omnigent >/dev/null 2>&1 && omnigent --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
+have=$(omnigent_version || true)
+# Through the package proxy, which holds a release back for 7 days. OMNIFLEET_OMNIGENT_FROM_PYPI=1
+# installs the pinned client from pypi.org instead, for the days the server runs a release the
+# proxy does not serve yet.
+if [ "$have" != "$OMNIGENT_VERSION" ] && [ "$apply" = true ] && command -v uv >/dev/null 2>&1; then
+  if [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" = 1 ]; then
+    uv tool install --force --default-index https://pypi.org/simple "omnigent==$OMNIGENT_VERSION" || true
+  else
+    uv tool install --force "omnigent==$OMNIGENT_VERSION" || true
+  fi
+  PATH="$HOME/.local/bin:$PATH"
+  have=$(omnigent_version || true)
+fi
+[ "$have" = "$OMNIGENT_VERSION" ] || need "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" \
+  "the package proxy may still hold it back (7 days from release); OMNIFLEET_OMNIGENT_FROM_PYPI=1 installs it from pypi.org"
+
+
+# The host service's scripts and the coordinator's Claude launcher, on PATH in ~/.local/bin.
+for script in omnigent-fleet-host:omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude-personal:claude-personal; do
+  src="$here/${script%%:*}"
+  dst="$launchers/${script#*:}"
+  if cmp -s "$src" "$dst"; then
+    :
+  elif [ "$apply" = true ]; then
+    mkdir -p "$launchers"
+    cp "$src" "$dst" && chmod 755 "$dst"
+    echo "wrote $dst"
+  else
+    echo "--- $dst would be written"
+  fi
+done
+
+# Each launcher the rendered config names must exist and be executable.
+for cmd in $(printf '%s\n' "$config" | sed -n 's/^[[:space:]]*-\{0,1\}[[:space:]]*command:[[:space:]]*//p'); do
+  [ -x "$cmd" ] || [ "$apply" = false ] || need "$cmd" "sh hosts/install.sh --apply copies it"
+done
+command -v claude >/dev/null 2>&1 || need "claude" "mise --cd \"$here/workers\" install (Claude Code is pinned there)"
+
+# The worker account's secret files (hosts/bootstrap.sh writes them, as the owner). Only presence is
+# checked; the value is never printed.
+for name in $(printf '%s\n' "$config" | sed -n "s|.*auth_command: cat $secrets/||p") CLAUDE_CODE_OAUTH_TOKEN; do
+  [ -s "$secrets/$name" ] || need "secret file $secrets/$name" "run hosts/bootstrap.sh as the owner; it writes the worker's secrets"
+done
+
 # OpenCode runs natively, so it is not in the rendered config: the routes file says when it is
 # needed — any opencode-native route that is not disabled. OpenCode 2 ships only through
 # Homebrew (agent-kit setup installs it), with no 2.0.x left to pin, so a newer 2.x is accepted
@@ -123,7 +150,7 @@ if awk '/harness: opencode-native/ { h = 1 } /^[[:space:]]*status:/ { if (h && $
 OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
     fi
   else
-    need "opencode >=$OPENCODE_MIN" "run agent-kit setup (it installs OpenCode 2 with Homebrew)"
+    need "opencode >=$OPENCODE_MIN" "install OpenCode 2 for every account: brew install opencode (macOS) or the nix-config omnigent module (NixOS)"
   fi
 fi
 
@@ -156,20 +183,6 @@ $tool_vars}
 # The coordinator's omnifleet reads this clone's policy and the private inventory.
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory$opencode_skip"
-
-# The host service's entry point, on PATH: hosts/bootstrap.sh enables the service through it.
-wrapper="$HOME/.local/bin/omnigent-fleet-host"
-if [ "$apply" = true ]; then
-  mkdir -p "$HOME/.local/bin"
-  if cmp -s "$here/omnigent-fleet-host" "$wrapper"; then
-    echo "$wrapper is current"
-  else
-    cp "$here/omnigent-fleet-host" "$wrapper" && chmod 755 "$wrapper"
-    echo "wrote $wrapper"
-  fi
-elif ! cmp -s "$here/omnigent-fleet-host" "$wrapper"; then
-  echo "--- $wrapper would be written (the host service's entry point)"
-fi
 
 # omnifleet on PATH, for the coordinator's fleet-routing skill: resolve picks a worker's model and
 # hosts lists the host ids. It is built from this clone, so a pull and a new install update it.
