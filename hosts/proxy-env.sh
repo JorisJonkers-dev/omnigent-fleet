@@ -37,8 +37,13 @@ proxy_env() {
   # URLs, which the proxy answers with 401; both read a token from an npmrc. It sits next to the
   # key, readable by whoever can read the key, and is rewritten when the key changes.
   npmrc="$(dirname "$token")/npmrc"
+  # The agent clients' scopes come from public npm, without the proxy's 7-day hold
+  # (hosts/workers/mise.toml).
   want="registry=https://$proxy/npm/
-//$proxy/npm/:_authToken=$key"
+//$proxy/npm/:_authToken=$key
+@anthropic-ai:registry=https://registry.npmjs.org/
+@openai:registry=https://registry.npmjs.org/
+@earendil-works:registry=https://registry.npmjs.org/"
   if [ "$(cat "$npmrc" 2>/dev/null)" != "$want" ]; then
     (umask 077 && printf '%s\n' "$want" >"$npmrc.tmp" && mv "$npmrc.tmp" "$npmrc") 2>/dev/null || true
   fi
