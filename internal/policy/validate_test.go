@@ -101,6 +101,8 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"no gateway endpoint", func(p *Policy, _ *Inventory) { delete(p.Routes.Endpoints, "gateway") }, "gateway_credential is not declared"},
 		{"no gateway credential", func(p *Policy, _ *Inventory) { p.Routes.GatewayCredential = "" }, "gateway_credential is not declared"},
 		{"no model prefix", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Gateway.ModelPrefix = "" }, "names no model prefix"},
+		{"an OpenCode gateway route without its provider", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Harness = "opencode-native" }, "names a litellm-* provider"},
+		{"a Pi gateway route with a provider", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Gateway.Provider = "litellm-x" }, "names no provider"},
 		{"a free route on a prefix that bills", func(p *Policy, _ *Inventory) { p.Routes.Routes[2].Gateway.ModelPrefix = "paid/" }, `prefix "paid/"`},
 		{"an included route on a prefix that bills", func(p *Policy, _ *Inventory) {
 			p.Routes.Routes[2].Pricing = "included"

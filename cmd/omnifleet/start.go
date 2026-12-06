@@ -604,10 +604,7 @@ func liveGateway(ctx context.Context, e env, p policy.Policy, now time.Time) (st
 	for _, id := range ids {
 		list.Data = append(list.Data, map[string]string{"id": id})
 	}
-	body, err := json.Marshal(list)
-	if err != nil {
-		return "", err
-	}
+	body, _ := json.Marshal(list) //nolint:errchkjson // a list of strings always marshals
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}

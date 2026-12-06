@@ -500,6 +500,39 @@ func TestResolveWithoutACatalogDownloadsModelsDevAndCachesItForADay(t *testing.T
 	}
 }
 
+func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
+	h := newHarness(t)
+	dev, _ := liveCatalogs(h)
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.vars["OMNIFLEET_SECRETS_DIR"] = filepath.Join(h.dir, "secrets")
+	h.vars["XDG_CACHE_HOME"] = filepath.Join(h.dir, "cache")
+	resolve := []string{"resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev}
+	h.write("secrets/LITELLM_OMNIGENT_KEY", "a\n")
+	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "b\n")
+	h.expectErr("/models: 404", resolve...)
+	h.srv.answers["GET /models"] = "nope"
+	h.expectErr("gateway model list", resolve...)
+	// Two keys that list the same models: each id once.
+	h.srv.answers["GET /models"] = gatewayList
+	h.expect(0, resolve...)
+	body, err := os.ReadFile(filepath.Join(h.dir, "cache", "omnifleet", "gateway-models.json"))
+	if err != nil || strings.Count(string(body), "opencode-go/qwen3.8-flash") != 1 {
+		t.Fatalf("%v %s", err, body)
+	}
+	// A cache that cannot be written fails.
+	h.vars["XDG_CACHE_HOME"] = h.write("cache-file", "")
+	h.expect(1, resolve...)
+	ro := filepath.Join(h.dir, "ro")
+	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	h.vars["XDG_CACHE_HOME"] = ro
+	h.expect(1, resolve...)
+}
+
 func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
 	h := newHarness(t)
 	h.vars["HOME"] = h.dir
