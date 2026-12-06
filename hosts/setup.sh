@@ -139,6 +139,19 @@ worker_phase() {
     fi
     tools=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tools=''
     [ -z "$tools" ] || PATH="$tools:$PATH"
+    # mise's npm installer skips install scripts, and Claude Code's puts its native program in
+    # place; without it `claude --version` fails, which Omnigent reports as a CLI too old to use.
+    cc=$(mise --cd "$here/workers" where npm:@anthropic-ai/claude-code 2>/dev/null || true)
+    if [ -n "$cc" ] && ! "$cc/node_modules/.bin/claude" --version >/dev/null 2>&1; then
+      if [ "$check" = true ]; then would "run Claude Code's install script"
+      elif (cd "$cc/node_modules/@anthropic-ai/claude-code" && node install.cjs) >"$log/claude-postinstall.log" 2>&1 &&
+        "$cc/node_modules/.bin/claude" --version >/dev/null 2>&1; then
+        did "Claude Code's native program ($("$cc/node_modules/.bin/claude" --version | head -n1))"
+      else
+        tail_of "$log/claude-postinstall.log"
+        miss "Claude Code's native program" "the lines above are the end of $log/claude-postinstall.log"
+      fi
+    fi
   else
     [ "$check" = true ] || miss "mise" "curl https://mise.run | sh, as $worker"
     tools=''
