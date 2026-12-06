@@ -28,6 +28,8 @@ type Host struct {
 	ID     string `json:"host_id"`
 	Name   string `json:"name"`
 	Online *bool  `json:"online,omitempty"`
+	// Status is the server's word for the connection, "online" or another state.
+	Status string `json:"status,omitempty"`
 }
 
 // SessionRequest creates a session. Exactly one of HostID (a connected host, with an absolute
@@ -75,7 +77,17 @@ func (c *Client) Hosts(ctx context.Context) ([]Host, error) {
 	var out struct {
 		Hosts []Host `json:"hosts"`
 	}
-	return out.Hosts, c.do(ctx, http.MethodGet, "/v1/hosts", nil, &out)
+	if err := c.do(ctx, http.MethodGet, "/v1/hosts", nil, &out); err != nil {
+		return nil, err
+	}
+	// Omnigent 0.24 reports the connection as status; Online is derived from it when absent.
+	for i := range out.Hosts {
+		if h := &out.Hosts[i]; h.Online == nil && h.Status != "" {
+			online := h.Status == "online"
+			h.Online = &online
+		}
+	}
+	return out.Hosts, nil
 }
 
 // CreateSession creates a session and returns its id.
@@ -115,12 +127,30 @@ func (c *Client) AgentConfig(ctx context.Context, id string) (json.RawMessage, e
 	return out, c.do(ctx, http.MethodGet, "/v1/agents/"+url.PathEscape(id)+"/config", nil, &out)
 }
 
-// Agents lists the registered agents.
+// Agents lists the caller's own agents, the ones `omnigent agent add` installs, page by page.
+// The server's built-in agents are not in this scope.
 func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
-	var out struct {
-		Agents []Agent `json:"agents"`
+	var agents []Agent
+	after := ""
+	for {
+		path := "/v1/agents?scope=user&limit=100"
+		if after != "" {
+			path += "&after=" + url.QueryEscape(after)
+		}
+		var page struct {
+			Data    []Agent `json:"data"`
+			HasMore bool    `json:"has_more"`
+			LastID  string  `json:"last_id"`
+		}
+		if err := c.do(ctx, http.MethodGet, path, nil, &page); err != nil {
+			return nil, err
+		}
+		agents = append(agents, page.Data...)
+		if !page.HasMore || page.LastID == "" || page.LastID == after {
+			return agents, nil
+		}
+		after = page.LastID
 	}
-	return out.Agents, c.do(ctx, http.MethodGet, "/v1/agents", nil, &out)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

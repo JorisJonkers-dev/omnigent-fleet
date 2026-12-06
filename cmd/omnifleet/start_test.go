@@ -56,7 +56,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{t: t, srv: &server{answers: map[string]string{
 		"GET /v1/hosts":               hostsAnswer,
-		"GET /v1/agents":              `{"agents":[{"id":"a-ro","name":"fleet-pi-scout"},{"id":"a-impl","name":"fleet-pi-implement"}]}`,
+		"GET /v1/agents":              `{"data":[{"id":"a-ro","name":"fleet-pi-scout"},{"id":"a-impl","name":"fleet-pi-implement"}]}`,
 		"POST /v1/sessions":           `{"id":"s1"}`,
 		"POST /v1/sessions/s1/events": ``,
 	}}, dir: t.TempDir(), vars: map[string]string{}}
@@ -342,10 +342,10 @@ func TestDispatchRefusesWhatItCannotStartSafely(t *testing.T) {
 	run("the envelope's read_only is false", "--profile", "pi-scout", "--envelope", envelope(h, false))
 	run("the envelope's read_only is true", "--profile", "pi-implement", "--envelope", envelope(h, true))
 	run("unknown profile", "--profile", "ghost", "--envelope", envelope(h, false))
-	h.srv.answers["GET /v1/agents"] = `{"agents":[]}`
+	h.srv.answers["GET /v1/agents"] = `{"data":[]}`
 	run("is not registered", "--profile", "pi-implement", "--envelope", envelope(h, false))
 	delete(h.srv.answers, "GET /v1/agents")
-	run("GET /v1/agents: 404", "--profile", "pi-implement", "--envelope", envelope(h, false))
+	run("GET /v1/agents?scope=user&limit=100: 404", "--profile", "pi-implement", "--envelope", envelope(h, false))
 }
 
 func TestDispatchReportsASessionWhoseFirstMessageFailed(t *testing.T) {
@@ -359,7 +359,7 @@ func TestDispatchReportsASessionWhoseFirstMessageFailed(t *testing.T) {
 
 func TestDriftComparesRegisteredAgentsWithTheBundles(t *testing.T) {
 	h := newHarness(t)
-	agents := `{"agents":[{"id":"other","name":"someone-else"},{"id":"extra","name":"fleet-retired"}`
+	agents := `{"data":[{"id":"other","name":"someone-else"},{"id":"extra","name":"fleet-retired"}`
 	configs := map[string]string{}
 	for _, pr := range repoProfiles(t) {
 		agents += `,{"id":"` + pr.ID + `","name":"fleet-` + pr.ID + `"}`
@@ -386,7 +386,7 @@ func TestDriftComparesRegisteredAgentsWithTheBundles(t *testing.T) {
 
 func TestDriftIsCleanWhenEveryBundleIsRegisteredAsDeclared(t *testing.T) {
 	h := newHarness(t)
-	agents := `{"agents":[`
+	agents := `{"data":[`
 	p := repoPolicy(t)
 	for i, pr := range p.Profiles.Profiles {
 		if i > 0 {
@@ -398,7 +398,7 @@ func TestDriftIsCleanWhenEveryBundleIsRegisteredAsDeclared(t *testing.T) {
 	}
 	h.srv.answers["GET /v1/agents"] = agents + "]}"
 	h.expect(0, "drift", "--policy", policyDir, "--inventory", h.inv)
-	h.srv.answers["GET /v1/agents"] = `{"agents":[]}`
+	h.srv.answers["GET /v1/agents"] = `{"data":[]}`
 	h.expectErr(fmt.Sprintf("%d agents drift", len(p.Profiles.Profiles)), "drift", "--policy", policyDir, "--inventory", h.inv)
 	delete(h.srv.answers, "GET /v1/agents")
 	h.expect(1, "drift", "--policy", policyDir, "--inventory", h.inv)

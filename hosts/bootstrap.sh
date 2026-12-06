@@ -13,10 +13,11 @@
 #   3. hosts/install.sh --apply: the pinned clients, the toolchains, ~/.omnigent/config.yaml and
 #      ~/.omnigent/worker.env
 #   4. omnigent login, in the browser
-#   5. omnigent host enable, through omnigent-fleet-host: the service starts that wrapper, which
+#   5. hosts/register-bundles.sh: the fleet's agents on the server, uploaded when they changed
+#   6. omnigent host enable, through omnigent-fleet-host: the service starts that wrapper, which
 #      loads worker.env and the package proxy key at every start, so no key sits in the service
 #      definition
-#   6. both checks again, and this host's id written into the inventory, committed and pushed
+#   7. both checks again, and this host's id written into the inventory, committed and pushed
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -53,7 +54,7 @@ mise_current() {
   [ "$(printf '%s\n%s\n' "$MISE_MIN" "$(mise_version)" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$MISE_MIN" ]
 }
 
-step "1/6 mise"
+step "1/7 mise"
 if command -v mise >/dev/null 2>&1; then
   if ! mise_current; then
     echo "mise $(mise_version) is older than $MISE_MIN; upgrading"
@@ -71,7 +72,7 @@ else
   command -v mise >/dev/null 2>&1 || { echo "bootstrap.sh: mise did not install; see https://mise.jdx.dev" >&2; exit 1; }
 fi
 
-step "2/6 agent-kit setup and secrets"
+step "2/7 agent-kit setup and secrets"
 kit_root=${AGENT_KIT_ROOT:-$HOME/Projects/JorisJonkers-dev/agent-kit}
 [ -x "$kit_root/installer/setup-workstation.sh" ] || {
   echo "bootstrap.sh: no agent-kit at $kit_root; clone it there or set AGENT_KIT_ROOT" >&2
@@ -87,17 +88,20 @@ sh "$here/secrets.sh" || {
   exit 1
 }
 
-step "3/6 clients, toolchains and host config"
+step "3/7 clients, toolchains and host config"
 # shellcheck disable=SC2086 # install_args holds flags split on purpose; paths carry no spaces
 sh "$here/install.sh" $install_args --apply || {
   echo "bootstrap.sh: prerequisites are missing; fix the lines above and run this again" >&2
   exit 1
 }
 
-step "4/6 sign in to $server"
+step "4/7 sign in to $server"
 omnigent login "$server"
 
-step "5/6 the host service"
+step "5/7 the fleet's agents"
+sh "$here/register-bundles.sh" --server "$server" --inventory "$inventory"
+
+step "6/7 the host service"
 env_file="$HOME/.omnigent/worker.env"
 [ -f "$env_file" ] || { echo "bootstrap.sh: $env_file is missing; step 3 writes it" >&2; exit 1; }
 command -v omnigent-fleet-host >/dev/null 2>&1 || PATH="$HOME/.local/bin:$PATH"
@@ -109,7 +113,7 @@ command -v omnigent-fleet-host >/dev/null 2>&1 || PATH="$HOME/.local/bin:$PATH"
   OMNIGENT_WRAPPER_COMMAND=omnigent-fleet-host omnigent host enable --server "$server"
 )
 
-step "6/6 check"
+step "7/7 check"
 sh "$here/secrets.sh"
 # shellcheck disable=SC2086
 sh "$here/install.sh" $install_args >/dev/null
