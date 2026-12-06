@@ -33,7 +33,17 @@ proxy_env() {
   export PIP_INDEX_URL="$proxy_basic/pypi/simple/"
   export UV_DEFAULT_INDEX="$proxy_basic/pypi/simple/"
   export PIP_RETRIES=9 UV_HTTP_RETRIES=8 UV_HTTP_TIMEOUT=60
-  export NPM_CONFIG_REGISTRY="$proxy_basic/npm/"
+  # npm and mise's own npm fetcher send no credentials taken from a registry URL to the tarball
+  # URLs, which the proxy answers with 401; both read a token from an npmrc. It sits next to the
+  # key, readable by whoever can read the key, and is rewritten when the key changes.
+  npmrc="$(dirname "$token")/npmrc"
+  want="registry=https://$proxy/npm/
+//$proxy/npm/:_authToken=$key"
+  if [ "$(cat "$npmrc" 2>/dev/null)" != "$want" ]; then
+    (umask 077 && printf '%s\n' "$want" >"$npmrc.tmp" && mv "$npmrc.tmp" "$npmrc") 2>/dev/null || true
+  fi
+  export NPM_CONFIG_USERCONFIG="$npmrc"
+  export NPM_CONFIG_REGISTRY="https://$proxy/npm/"
   export CARGO_REGISTRIES_JORISJONKERS_PACKAGES_INDEX="sparse+https://$proxy/cargo/"
   export CARGO_REGISTRIES_JORISJONKERS_PACKAGES_TOKEN="Bearer $key"
   # As the estate's CI sets it up: Cargo sends a token only for a named registry, with the
@@ -42,7 +52,7 @@ proxy_env() {
   export CARGO_SOURCE_CRATES_IO_REPLACE_WITH=jorisjonkers-packages
   export CARGO_SOURCE_JORISJONKERS_PACKAGES_REGISTRY="sparse+https://$proxy/cargo/"
   pass GOPROXY GOPRIVATE PIP_INDEX_URL UV_DEFAULT_INDEX PIP_RETRIES UV_HTTP_RETRIES UV_HTTP_TIMEOUT \
-    NPM_CONFIG_REGISTRY CARGO_REGISTRIES_JORISJONKERS_PACKAGES_INDEX \
+    NPM_CONFIG_REGISTRY NPM_CONFIG_USERCONFIG CARGO_REGISTRIES_JORISJONKERS_PACKAGES_INDEX \
     CARGO_REGISTRIES_JORISJONKERS_PACKAGES_TOKEN CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS \
     CARGO_SOURCE_CRATES_IO_REPLACE_WITH CARGO_SOURCE_JORISJONKERS_PACKAGES_REGISTRY \
     BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/

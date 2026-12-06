@@ -184,7 +184,7 @@ worker_phase() {
     index=''
     [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" != 1 ] || index='--default-index https://pypi.org/simple'
     # shellcheck disable=SC2086 # an optional pair of words
-    uv tool install --force $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
+    uv tool install --force --python "$OMNIGENT_PYTHON" $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
     have=$(omnigent_version || true)
     if [ "$have" = "$OMNIGENT_VERSION" ]; then did "omnigent $have"
     else
