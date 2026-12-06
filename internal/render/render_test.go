@@ -375,3 +375,18 @@ func TestBundlesFailWhenTheCoordinatorNamesAnUnknownRoute(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestAWorkerAccountsHostConfigReadsItsSecretFileAndHasNoAcpAgents(t *testing.T) {
+	p := repoPolicy(t)
+	host := policy.Host{Role: "laptop", Name: "lap", ToolsRoot: "/Users/omnigent/.local/share/mise"}
+	cfg := string(HostConfig(p, host, HostOptions{Launchers: "/l", SecretsDir: "/s"}))
+	if !strings.Contains(cfg, "auth_command: cat /s/"+p.Routes.GatewayCredential) {
+		t.Errorf("the gateway key is not read from the secret file:\n%s", cfg)
+	}
+	if strings.Contains(cfg, "acp:") || strings.Contains(cfg, "vibe-acp") || strings.Contains(cfg, "agent-kit-secret") {
+		t.Errorf("a worker account's config needs agent-kit:\n%s", cfg)
+	}
+	if !strings.Contains(cfg, "command: /l/claude-personal") {
+		t.Errorf("the coordinator's launcher is missing:\n%s", cfg)
+	}
+}
