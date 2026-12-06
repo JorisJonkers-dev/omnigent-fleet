@@ -82,15 +82,15 @@ migrate_claude_home() {
   wkey=$(printf '%s' "$worker_home" | tr '/.' '--')
   out="$stage/.claude"
   rm -rf "$out" && mkdir -p "$out/projects"
-  for d in "$src/projects"/*/; do
-    [ -d "$d" ] || continue
-    base=$(basename "$d")
+  for entry in "$src/projects"/*/; do
+    [ -d "$entry" ] || continue
+    base=$(basename "$entry")
     case $base in "$okey"*) base="$wkey${base#"$okey"}" ;; esac
-    rsync -a "$d" "$out/projects/$base/"
+    rsync -a --chmod=u+w "$entry" "$out/projects/$base/"
   done
   # Skills and plugins may be links into other clones: copy what they point at.
   for item in CLAUDE.md skills agents commands plugins output-styles plans; do
-    [ -e "$src/$item" ] && rsync -aL "$src/$item" "$out/"
+    [ -e "$src/$item" ] && rsync -aL --chmod=u+w "$src/$item" "$out/"
   done
   # Settings without anything that runs or authenticates as the owner.
   if [ -f "$src/settings.json" ]; then
@@ -133,7 +133,7 @@ migrate_codex() {
   out="$stage/.codex"
   mkdir -p "$out"
   for item in sessions archived_sessions; do
-    [ -d "$src/$item" ] && rsync -a "$src/$item" "$out/"
+    [ -d "$src/$item" ] && rsync -a --chmod=u+w "$src/$item" "$out/"
   done
   [ -f "$src/history.jsonl" ] && cp "$src/history.jsonl" "$out/history.migrated.jsonl"
   rewrite "$out"
@@ -192,11 +192,11 @@ migrate_pi() {
   wkey=$(printf '%s' "${worker_home#/}" | tr '/' '-')
   out="$stage/.pi/agent/sessions"
   mkdir -p "$out"
-  for d in "$src"/*/; do
-    [ -d "$d" ] || continue
-    base=$(basename "$d")
+  for entry in "$src"/*/; do
+    [ -d "$entry" ] || continue
+    base=$(basename "$entry")
     case $base in "--$pkey"*) base="--$wkey${base#"--$pkey"}" ;; esac
-    rsync -a "$d" "$out/$base/"
+    rsync -a --chmod=u+w "$entry" "$out/$base/"
   done
   rewrite "$out"
   ship .pi/agent/sessions
@@ -210,14 +210,15 @@ migrate_vibe() {
   sessions=0
   for dir in "$HOME"/.vibe*/logs/session; do
     [ -d "$dir" ] || continue
-    sessions=$((sessions + $(find "$dir" -type f | wc -l)))
+    sessions=$((sessions + $(find "$dir" -path "$dir/plugins" -prune -o -type f -print | wc -l)))
   done
   [ "$sessions" -gt 0 ] || { note "Vibe: no sessions"; return; }
   movable "Vibe" "" || return 0
   if [ "$check" = true ]; then would "Vibe: $sessions sessions"; return; fi
   mkdir -p "$out"
   for dir in "$HOME"/.vibe*/logs/session; do
-    [ -d "$dir" ] && rsync -a "$dir/" "$out/"
+    # Vibe keeps installed plugin packages under plugins/: not history, and read-only.
+    [ -d "$dir" ] && rsync -a --chmod=u+w --exclude=/plugins/ "$dir/" "$out/"
   done
   rewrite "$out"
   ship .vibe-litellm/logs/session
@@ -229,7 +230,7 @@ migrate_history() {
   stage=$(mktemp -d "${TMPDIR:-/tmp}/fleet-migrate.XXXXXX")
   chmod 700 "$stage"
   # shellcheck disable=SC2064 # the path is fixed now
-  trap "rm -rf '$stage'" EXIT
+  trap "chmod -R u+w '$stage' 2>/dev/null; rm -rf '$stage'" EXIT
   migrate_claude
   migrate_codex
   migrate_opencode
