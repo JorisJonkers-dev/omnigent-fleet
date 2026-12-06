@@ -519,6 +519,12 @@ func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
 	if err != nil || strings.Count(string(body), "opencode-go/qwen3.8-flash") != 1 {
 		t.Fatalf("%v %s", err, body)
 	}
+	// A list older than an hour is asked for again.
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(h.dir, "cache", "omnifleet", "gateway-models.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.expect(0, resolve...)
 	// A cache that cannot be written fails.
 	h.vars["XDG_CACHE_HOME"] = h.write("cache-file", "")
 	h.expect(1, resolve...)

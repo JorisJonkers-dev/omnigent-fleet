@@ -648,7 +648,7 @@ func gatewayIDs(ctx context.Context, e env, p policy.Policy) ([]string, bool, er
 func credentials(p policy.Policy) []string {
 	names := []string{p.Routes.GatewayCredential}
 	for _, r := range p.Routes.Routes {
-		if r.Gateway != nil && r.Gateway.Credential != "" && !slices.Contains(names, r.Gateway.Credential) {
+		if r.Gateway != nil && r.Gateway.Credential != "" {
 			names = append(names, r.Gateway.Credential)
 		}
 	}

@@ -471,3 +471,10 @@ func TestMayRunHoldsANativeRouteToTheOfferingsItsPricingAllows(t *testing.T) {
 		})
 	}
 }
+
+func TestAnOpenCodeGatewayModelIsNamedUnderItsProvider(t *testing.T) {
+	r := policy.Route{Gateway: &policy.Gateway{ModelPrefix: "opencode-go/", Provider: "litellm-opencode-go"}}
+	if got := modelID(r, "m"); got != "litellm-opencode-go/m" {
+		t.Fatal(got)
+	}
+}
