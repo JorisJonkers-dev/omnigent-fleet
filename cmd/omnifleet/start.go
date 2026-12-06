@@ -450,6 +450,13 @@ func cmdResolve(ctx context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
+	if *gwPath == "" {
+		listed, err := liveGateway(ctx, e, p, time.Now())
+		if err != nil {
+			return err
+		}
+		*gwPath = listed
+	}
 	writerVendor, err := resolve.ParseWriterVendor(p, *writer)
 	if err != nil {
 		return err
@@ -570,11 +577,100 @@ func liveCatalog(ctx context.Context, e env, now time.Time) (string, error) {
 	return path, nil
 }
 
+// gatewayMaxAge is how long the gateway's model list is reused: the gateway changes its
+// deployments far more often than models.dev changes a model.
+const gatewayMaxAge = time.Hour
+
+// liveGateway is the path of the gateway's model list as this host's keys see it, cached for an
+// hour, or "" when the host holds none of the keys. Each key lists only its own access groups, so
+// the list is the union over every key the policy names that has a file in the secrets
+// directory ($OMNIFLEET_SECRETS_DIR, by default the worker account's ~/.config/omnigent-worker).
+func liveGateway(ctx context.Context, e env, p policy.Policy, now time.Time) (string, error) {
+	dir := e.getenv("XDG_CACHE_HOME")
+	if dir == "" {
+		dir = filepath.Join(e.getenv("HOME"), ".cache")
+	}
+	path := filepath.Join(dir, "omnifleet", "gateway-models.json")
+	if info, err := os.Stat(path); err == nil && now.Sub(info.ModTime()) < gatewayMaxAge {
+		return path, nil
+	}
+	ids, held, err := gatewayIDs(ctx, e, p)
+	if err != nil || !held {
+		return "", err
+	}
+	var list struct {
+		Data []map[string]string `json:"data"`
+	}
+	for _, id := range ids {
+		list.Data = append(list.Data, map[string]string{"id": id})
+	}
+	body, err := json.Marshal(list)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// gatewayIDs is the union of the gateway's model lists over every key the policy names that has
+// a file in the secrets directory, and whether there was one.
+func gatewayIDs(ctx context.Context, e env, p policy.Policy) ([]string, bool, error) {
+	secrets := or(e.getenv("OMNIFLEET_SECRETS_DIR"), filepath.Join(e.getenv("HOME"), ".config", "omnigent-worker"))
+	url := or(e.getenv("OMNIFLEET_GATEWAY_URL"), p.Routes.Endpoints["gateway"]) + "/models"
+	var out []string
+	held := false
+	for _, name := range credentials(p) {
+		key, err := os.ReadFile(filepath.Join(secrets, name)) //nolint:gosec // a key file the policy names
+		if err != nil {
+			continue
+		}
+		held = true
+		body, err := downloadWith(ctx, e.http, url, strings.TrimSpace(string(key)))
+		if err != nil {
+			return nil, true, err
+		}
+		ids, err := catalog.GatewayIDs(body)
+		if err != nil {
+			return nil, true, err
+		}
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, held, nil
+}
+
+// credentials are the gateway keys the policy names: Pi's, then each OpenCode route's.
+func credentials(p policy.Policy) []string {
+	names := []string{p.Routes.GatewayCredential}
+	for _, r := range p.Routes.Routes {
+		if r.Gateway != nil && r.Gateway.Credential != "" && !slices.Contains(names, r.Gateway.Credential) {
+			names = append(names, r.Gateway.Credential)
+		}
+	}
+	return names
+}
+
 // download is the body of a GET that answers 200.
 func download(ctx context.Context, c *http.Client, url string) ([]byte, error) {
+	return downloadWith(ctx, c, url, "")
+}
+
+// downloadWith is download with a bearer token, when one is given.
+func downloadWith(ctx context.Context, c *http.Client, url, token string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.Do(req)
 	if err != nil {

@@ -91,7 +91,7 @@ func TestAWebProfileHasOpenNetworkAndNoEgressRules(t *testing.T) {
 func TestAWritingProfileReachesItsInferenceHostAndThePackageProxy(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/opencode-implement/config.yaml")
-	for _, want := range []string{"'* opencode.ai/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
+	for _, want := range []string{"'* litellm.jorisjonkers.dev/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}

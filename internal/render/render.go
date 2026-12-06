@@ -133,6 +133,9 @@ func Model(r policy.Route) string {
 	if r.DefaultModel == "" {
 		return ""
 	}
+	if r.Gateway != nil && r.Gateway.Provider != "" {
+		return r.Gateway.Provider + "/" + r.DefaultModel
+	}
 	if r.Gateway != nil {
 		return r.Gateway.ModelPrefix + r.DefaultModel
 	}
@@ -335,7 +338,7 @@ func (c *hostConfig) add(r policy.Route) {
 		// A worker account has no agent-kit, so no ACP launcher.
 	case strings.HasPrefix(r.Harness, "acp:"):
 		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
-	case r.Gateway != nil && c.gateway == nil:
+	case r.Harness == "pi" && r.Gateway != nil && c.gateway == nil:
 		// One provider for every gateway route: the coordinator sends a model whose prefix selects the
 		// account. The provider names the route's default model only when the route has one.
 		openai := map[string]any{

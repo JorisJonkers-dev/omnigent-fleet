@@ -5,12 +5,14 @@
 #   entitlement  whose account or allowance pays
 #   pricing      subscription | metered | free | included
 #   path         native: the client's own account sign-in, never an API key
-#                gateway: the estate's model gateway; the model prefix selects the account
+#                gateway: the estate's model gateway (LiteLLM); the model prefix selects the
+#                account. A gateway route on OpenCode names the OpenCode provider the worker's
+#                opencode.json declares for it and the key that provider reads.
 # Where a job runs (desktop, laptop, managed sandbox) is the coordinator's, never a route's.
 #
 # Subscriptions run only on their own client, because that is what the subsidised access covers:
-# both Vibe plans on Vibe, OpenCode Zen and OpenCode Go on OpenCode, Claude on Claude Code.
-# Free models from the general free pool run on the harness that suits them, normally Pi.
+# both Vibe plans on Vibe, OpenCode Go on OpenCode, Claude on Claude Code. Everything that is not
+# an account sign-in goes through the gateway, which holds the provider keys and the caps.
 #
 # `status` gates the default catalog: only `enabled` routes are registered. A route is enabled
 # once its smoke test and quota evidence are recorded in docs/verification.md.
@@ -22,9 +24,10 @@ endpoints:
   claude: https://api.anthropic.com
   mistral: https://api.mistral.ai
 
-# Each host holds one gateway credential under this secret-store name, reaching exactly the
-# gateway routes below and nothing that bills beyond them. The gateway enforces each account's
-# cap, so separate credentials per route add secrets without adding a limit.
+# Pi's gateway credential, under this name in the worker's secrets. A key cannot tell which client
+# calls it, so every harness has its own: Pi this one (the Mistral API groups), OpenCode the keys
+# its routes name, and the Vibe launcher LITELLM_OMNIGENT_VIBE_KEY (the plan accounts). Each is
+# minted by agent-kit (registry/estate-tooling.yaml, agents omnigent*) and copied by setup.sh.
 gateway_credential: LITELLM_OMNIGENT_KEY
 
 routes:
@@ -76,20 +79,17 @@ routes:
     legacy: { harness: opencode, selection: "model-gateway step vibe-api (accounts vibe-study-api, then vibe-api)" }
 
   - id: free
-    description: The general free pool (Groq, Cloudflare, Z.ai, AI Studio, OpenRouter free and others).
-    harness: pi
+    description: The general free pool (Groq, Cloudflare, Z.ai, AI Studio, OpenRouter free, OpenCode Zen and others), on OpenCode, public work only.
+    harness: opencode-native
     entitlement: free
     pricing: free
     path: gateway
-    gateway: { model_prefix: free/ }
+    gateway: { model_prefix: free/, provider: litellm-free, credential: LITELLM_OMNIGENT_FREE_KEY }
     models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
     default_model: glm-5.3-flash
     # Free providers may keep prompts.
     data_scope: public
-    # Disabled: a host's Pi workers have one gateway credential, and agent-kit's registry lets no
-    # key hold the public-only `free` group next to the private `vibe-api` one. The fleet's free
-    # rungs run on OpenCode Zen instead.
-    status: disabled
+    status: unverified
     legacy: { harness: opencode, selection: "model-gateway step free-proxy" }
 
   - id: opencode-zen
@@ -104,16 +104,19 @@ routes:
     models: [deepseek-v4.1-flash-free, mimo-v2.6-flash-free, hy4-flash-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free, flint-40b-free]
     default_model: deepseek-v4.1-flash-free
     data_scope: public
-    status: unverified
+    # Disabled: it needs OpenCode's own sign-in, and the fleet reaches every model that is not an
+    # account sign-in through the gateway. The gateway's free pool (route `free`) holds Zen's
+    # free models with the other free providers.
+    status: disabled
     legacy: { harness: opencode, selection: "model-gateway step free-zen" }
 
   - id: opencode-go
-    description: The OpenCode Go subscription's included models, on OpenCode's own sign-in.
+    description: The OpenCode Go subscription's included models, on OpenCode, through the gateway, which holds the Go key.
     harness: opencode-native
     entitlement: opencode-go
     pricing: subscription
-    path: native
-    native: { endpoint: opencode, provider: opencode-go }
+    path: gateway
+    gateway: { model_prefix: opencode-go/, provider: litellm-opencode-go, credential: LITELLM_OMNIGENT_OPENCODE_KEY }
     models: [glm-5.3-flash, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3.1-flash, gpt-6-luna, hy3]
     default_model: glm-5.3-flash
     data_scope: any

@@ -164,6 +164,14 @@ func checkGateway(p Policy, r Route, where string, add adder) {
 	if r.DataScope == "any" && g.ModelPrefix == "free/" {
 		add(where, "the free pool is public-only and this route serves private work")
 	}
+	// OpenCode reaches the gateway through a provider of its own, with a key of its own: a key
+	// cannot tell which client calls it.
+	if r.Harness == "opencode-native" && (!strings.HasPrefix(g.Provider, "litellm-") || g.Credential == "") {
+		add(where, "an OpenCode gateway route names a litellm-* provider and its credential")
+	}
+	if r.Harness == "pi" && (g.Provider != "" || g.Credential != "") {
+		add(where, "a Pi gateway route uses the host's gateway_credential and names no provider")
+	}
 }
 
 func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
