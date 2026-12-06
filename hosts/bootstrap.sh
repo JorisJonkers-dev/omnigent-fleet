@@ -96,7 +96,13 @@ sh "$here/install.sh" $install_args --apply || {
 }
 
 step "4/7 sign in to $server"
-omnigent login "$server"
+# A stored sign-in the server still accepts is kept: listing the hosts needs one. Only a missing,
+# expired or rejected sign-in opens the browser.
+if (cd "$repo" && go run ./cmd/omnifleet hosts --server "$server") >/dev/null 2>&1; then
+  echo "already signed in to $server"
+else
+  omnigent login "$server"
+fi
 
 step "5/7 the fleet's agents"
 sh "$here/register-bundles.sh" --server "$server" --inventory "$inventory"

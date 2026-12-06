@@ -40,7 +40,7 @@ fix. Each step checks first, so re-run it after a fix:
    content is replaced and kept as `*.bak`. OpenCode is agent-kit's Homebrew OpenCode 2; one newer
    than Omnigent's tested range (<2.1.0) runs with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1` in
    `worker.env`.
-4. `omnigent login`, in the browser.
+4. `omnigent login`, in the browser, unless the stored sign-in still works.
 5. `hosts/register-bundles.sh`: the fleet's agents on the server (section 3).
 6. `omnigent host enable`, through `omnigent-fleet-host`.
 7. Both checks again, and this host's id recorded in the inventory.
