@@ -9,6 +9,10 @@
 #   definition. Without the key, workers start without the proxy settings and a *-implement
 #   session cannot install.
 #
+# Omnigent hands a session only an allowlist of the service's environment (PATH, HOME and a few
+# more). Every other name set here is listed in OMNIGENT_RUNNER_ENV_PASSTHROUGH, Omnigent's own
+# setting for that, or a session would never see it.
+#
 # hosts/install.sh --apply copies this file to ~/.local/bin. The gateway key is not read here:
 # Omnigent's gateway provider runs `agent-kit-secret get LITELLM_OMNIGENT_KEY` itself.
 set -eu
@@ -19,6 +23,18 @@ if [ -f "$env_file" ]; then
   # shellcheck disable=SC1090 # written by hosts/install.sh
   . "$env_file"
   set +a
+fi
+
+# pass NAME...: let sessions see these variables.
+pass() {
+  for name in "$@"; do
+    OMNIGENT_RUNNER_ENV_PASSTHROUGH="${OMNIGENT_RUNNER_ENV_PASSTHROUGH:+$OMNIGENT_RUNNER_ENV_PASSTHROUGH,}$name"
+  done
+  export OMNIGENT_RUNNER_ENV_PASSTHROUGH
+}
+if [ -f "$env_file" ]; then
+  # shellcheck disable=SC2046 # one variable name per word
+  pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
 
 proxy=packages.jorisjonkers.dev
@@ -41,6 +57,11 @@ if [ -s "$token" ] && key=$(tr -d '[:space:]' <"$token") && [ -n "$key" ]; then
   export CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS=cargo:token
   export CARGO_SOURCE_CRATES_IO_REPLACE_WITH=jorisjonkers-packages
   export CARGO_SOURCE_JORISJONKERS_PACKAGES_REGISTRY="sparse+https://$proxy/cargo/"
+  pass GOPROXY GOPRIVATE PIP_INDEX_URL UV_DEFAULT_INDEX PIP_RETRIES UV_HTTP_RETRIES UV_HTTP_TIMEOUT \
+    NPM_CONFIG_REGISTRY CARGO_REGISTRIES_JORISJONKERS_PACKAGES_INDEX \
+    CARGO_REGISTRIES_JORISJONKERS_PACKAGES_TOKEN CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS \
+    CARGO_SOURCE_CRATES_IO_REPLACE_WITH CARGO_SOURCE_JORISJONKERS_PACKAGES_REGISTRY \
+    BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/
   # Bundler's mirror setting has a name the shell cannot export; env passes it below.
   exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$basic/gem/" omnigent "$@"
 else
