@@ -63,7 +63,7 @@ For each profile, one small job on a public test repository, through `omnifleet 
 | `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
 | `vibe-*` | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
 | `pi-*` | answers; the gateway's spend for its credential stays 0 |
-| `pi-*` | the worker's environment includes the mise shims on PATH: `command -v go` succeeds |
+| `pi-*` | the worker's PATH names the pinned toolchains: `go version` in a session prints the pinned Go |
 | An OpenCode session on OpenCode 2.4.x | starts with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1`; one tool call and one answer complete over the 2.0.x `/api/*` protocol |
 | `opencode-*` on `opencode-zen` | answers on a `-free` model; no Zen billing |
 | `opencode-*` on `opencode-go` | answers; the usage moves on the Go plan |

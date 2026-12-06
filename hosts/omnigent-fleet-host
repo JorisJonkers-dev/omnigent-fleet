@@ -3,7 +3,7 @@
 # this script, so the service starts `omnigent-fleet-host host-service-entry ...` and this script
 # builds the worker environment at every start:
 #
-# - ~/.omnigent/worker.env: PATH with the mise shims first (written by hosts/install.sh).
+# - ~/.omnigent/worker.env: PATH with each pinned toolchain's bin directory first (written by hosts/install.sh).
 # - The package proxy settings, with the workstation's proxy key that agent-kit setup writes to
 #   $XDG_CONFIG_HOME/jorisjonkers/packages-token. Read at start, never written into the service
 #   definition. Without the key, workers start without the proxy settings and a *-implement

@@ -53,9 +53,11 @@ sign-in when it has to mint, and it writes the workstation's package proxy key t
 when OpenCode has no sign-in (only the `opencode-go` route needs one); values are never printed.
 
 With `--apply` the script also installs the pinned toolchains (`hosts/workers/mise.toml`) and
-writes `~/.omnigent/worker.env`, the environment every worker session starts with: the mise shims
-first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
-session home. It also copies `hosts/omnigent-fleet-host` to `~/.local/bin`. Step 5 enables the
+writes `~/.omnigent/worker.env`, the environment every worker session starts with: each pinned
+toolchain's bin directory first on PATH, with `GOROOT`, `JAVA_HOME` and the rustup toolchain, so
+each session runs the pinned toolchains and keeps its build caches in its own session home. Mise
+shims are not used: a shim resolves only inside a directory whose `mise.toml` pins the tool, and
+outside one it fails, which Omnigent reports as a harness version that is too low. It also copies `hosts/omnigent-fleet-host` to `~/.local/bin`. Step 5 enables the
 service (a systemd user unit on Linux, a LaunchAgent on macOS) with `OMNIGENT_WRAPPER_COMMAND`
 naming that wrapper, so the service starts through it: at every start it loads `worker.env` and
 reads the package proxy key from `~/.config/jorisjonkers/packages-token` into the package
