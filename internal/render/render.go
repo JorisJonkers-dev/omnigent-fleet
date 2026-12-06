@@ -7,6 +7,7 @@ package render
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -336,8 +337,16 @@ func (c *hostConfig) authCommand() string {
 	return "agent-kit-secret get " + c.p.Routes.GatewayCredential
 }
 
+// UVRoot is uv's data directory beside mise's: uv keeps the Python interpreters there that the
+// clients built on Python run on (Vibe, which mise installs with uv, and Omnigent's own helpers), so
+// a sandbox that cannot read it starts Python without its standard library ("Failed to import
+// encodings module").
+func UVRoot(toolsRoot string) string {
+	return path.Join(path.Dir(toolsRoot), "uv")
+}
+
 // runnerGrantsComment explains the sandbox_grants block above it.
-const runnerGrantsComment = "# Workers read the toolchains and write only their workspace: the sandbox grants every worker these paths.\n"
+const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons and write only their workspace: the sandbox grants every worker these paths.\n"
 
 // HostConfig renders the connected host's ~/.omnigent/config.yaml. Every host runs every profile:
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
@@ -371,7 +380,7 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 	if h.ToolsRoot != "" {
 		doc["runner"] = map[string]any{
 			"sandbox_grants": map[string]any{
-				"read_paths": []string{h.ToolsRoot},
+				"read_paths": []string{h.ToolsRoot, UVRoot(h.ToolsRoot)},
 			},
 		}
 		grants = runnerGrantsComment
