@@ -6,7 +6,7 @@ Collected read-only on 2026-12-04. No secret values were read or recorded; only 
 
 | Piece | Used for |
 |---|---|
-| `claude-personal` launcher | The coordinator: `CLAUDE_CONFIG_DIR=~/.claude-personal` plus the profile's settings overlay |
+| `hosts/claude` | The coordinator, and the worker's `claude`: the default `~/.claude`, signed in with the subscription's token |
 | `vibe-acp` | Vibe over ACP on the personal Vibe sign-in |
 | `litellm-vibe-cli` in the Vibe home | Vibe's gateway provider on agent-kit's existing Vibe credential; the `vibe` route uses it |
 | `agent-kit-secret get NAME` | Reads a credential from the macOS Keychain or libsecret; Pi's `auth_command` |

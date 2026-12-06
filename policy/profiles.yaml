@@ -25,12 +25,12 @@
 profiles:
   - id: supervisor
     description: The coordinator. Plans, delegates, integrates and reviews; the only profile that merges or publishes.
-    routes: [claude-personal]
+    routes: [claude]
     access: write-assigned
     network: web
     tools:
-      # ~/.claude-personal as agent-kit installs it: its MCP servers, plugins, language servers and
-      # skills (agent-kit registry/estate-tooling.yaml) are used as they are.
+      # The worker's ~/.claude: its MCP servers, plugins, language servers and skills (moved there
+      # from the owner's by hosts/setup.sh --migrate) are used as they are.
       inherit_native_profile: true
     integration: true
 

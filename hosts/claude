@@ -1,0 +1,24 @@
+#!/bin/sh
+# Claude Code in the worker account: the coordinator's launcher (the host config names it) and the
+# `claude` on the worker's PATH. The worker has one Claude, in the default ~/.claude, signed in
+# with the long-lived token of the owner's personal subscription (`claude setup-token`), which
+# hosts/setup.sh stores in the worker's secret file.
+#
+# The token is read here, just before Claude starts, and set for this process only: it is never in
+# the host service's environment, which Omnigent may hand to every worker. The real claude is the
+# pinned one (hosts/workers/mise.toml), the first on PATH outside this launcher's directory.
+set -eu
+secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
+token_file="$secrets/CLAUDE_CODE_OAUTH_TOKEN"
+[ -s "$token_file" ] || { echo "claude: no Claude token at $token_file; run hosts/setup.sh as the owner" >&2; exit 1; }
+CLAUDE_CODE_OAUTH_TOKEN=$(tr -d '[:space:]' <"$token_file")
+export CLAUDE_CODE_OAUTH_TOKEN
+self_dir=$(cd "$(dirname "$0")" && pwd)
+real=''
+IFS=:
+for dir in $PATH; do
+  [ "$dir" != "$self_dir" ] && [ -x "$dir/claude" ] && { real="$dir/claude"; break; }
+done
+unset IFS
+[ -n "$real" ] || { echo "claude: the pinned claude is not on PATH; run hosts/setup.sh" >&2; exit 1; }
+exec "$real" "$@"

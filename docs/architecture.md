@@ -39,7 +39,7 @@
 |---|---|
 | This repository | Routes, profiles, model chains, the generated bundles, host config, the server's Intent |
 | `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots and tools roots |
-| agent-kit | Mints the worker's gateway keys on the owner's machine (`registry/estate-tooling.yaml`, agents `omnigent*`); the coordinator's skills, plugins and settings come from the owner's `~/.claude-personal` by `hosts/setup.sh --migrate` |
+| agent-kit | Mints the worker's gateway keys on the owner's machine (`registry/estate-tooling.yaml`, agents `omnigent*`); the coordinator's skills, plugins and settings come from the owner's Claude homes by `hosts/setup.sh --migrate` |
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
 
 No raw provider credential is in this repository, in a bundle, or in a host config. The worker
@@ -70,7 +70,7 @@ The routes and their harnesses follow the owner's rules:
 
 | Route | Harness | Why there |
 |---|---|---|
-| `claude-personal` | Claude Code | The account's own sign-in; no API key |
+| `claude` | Claude Code | The worker's one Claude, on the personal subscription's sign-in; no API key |
 | `vibe` | Vibe over ACP | Both plans; the gateway balances them and moves to the other when one is spent |
 | `opencode-go`, `opencode-go-free` | OpenCode, through the gateway | The Go plan is served only to OpenCode |
 | `free` | OpenCode, through the gateway | The general free pool, with Zen's free models; public work only, on its own key |

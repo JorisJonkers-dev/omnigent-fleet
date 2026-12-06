@@ -32,7 +32,7 @@ func base() (Policy, Inventory) {
 				},
 				{
 					ID: "coord", Harness: "claude-native", Entitlement: "e5", Pricing: "subscription", Path: "native", DataScope: "any", Status: "unverified",
-					Native: &Native{Endpoint: "claude", Launcher: "claude-personal"},
+					Native: &Native{Endpoint: "claude", Launcher: "claude"},
 				},
 			},
 		},

@@ -6,7 +6,7 @@ own.
 
 | Entitlement | Today | In the fleet | Status |
 |---|---|---|---|
-| Claude (personal) | Interactive `claude-personal`; gateway client `claude-personal` | `supervisor` on Claude Code, through the `claude-personal` launcher | unverified |
+| Claude (personal) | Interactive `claude-personal`; gateway client `claude-personal` | `supervisor` on Claude Code, through the worker's `claude` launcher (route `claude`) | unverified |
 | Vibe plans (personal and Study) | Gateway step `vibe-plan`, accounts `vibe-study` then `vibe`, chosen by the client | `vibe-*` profiles: Vibe over ACP (`vibe-acp`) on `litellm-vibe-cli`; the gateway balances both plans | unverified |
 | Mistral API (personal and Study) | OpenCode, gateway step `vibe-api`, accounts chosen by the client | Pi, model prefix `vibe-api/`; the gateway balances both accounts, each under its own cap | unverified |
 | Free pool | OpenCode, gateway step `free-proxy` | `opencode-*`: OpenCode on `litellm-free` (`free/<model>`, Zen's free models among them), with its own public-only key | unverified |

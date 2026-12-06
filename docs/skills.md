@@ -14,7 +14,7 @@ instead of our own" and "Routing".
   `$CLAUDE_CONFIG_DIR` (else `~/.claude`), unless the bundle says `skills: none`. A bundle's
   `skills:` is a filter (`all`, `none`, or a list of names), not a source.
 - **Sandboxed Claude sessions get a private home without the host's Claude state.** That is why
-  the `supervisor` bundle runs with `sandbox: {type: none}`: it keeps `~/.claude-personal`'s
+  the `supervisor` bundle runs with `sandbox: {type: none}`: it keeps the worker's `~/.claude`
   skills, plugins and MCP servers, exactly as an interactive session.
 - **MCP servers:** in a bundle under `tools: <name>: {type: mcp, command|url, ...}`; inherited from
   the host's Claude, Codex, Cursor and Pi configs unless `~/.omnigent/config.yaml` says
