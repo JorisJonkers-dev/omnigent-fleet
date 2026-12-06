@@ -10,7 +10,8 @@
 #   --migrate   also copy your Claude, Codex, OpenCode, Pi and Vibe history into the worker
 #               account: every agent home not signed in with an @nedap.com address (the
 #               employer's), with paths rewritten to the worker's home and no credentials
-#               (hosts/migrate.sh). With --check it shows what it would copy.
+#               (hosts/migrate.sh), and your clones under ~/Projects/<owner> with the worktrees
+#               that hold work, without build output. With --check it shows what it would copy.
 #
 # Steps (each checks first and changes only what is missing or stale):
 #   1 account    your home is closed to other accounts; the worker account exists and is no
