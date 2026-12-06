@@ -116,8 +116,12 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
 - `access: read-only` gives the sandbox no writable path. `write-assigned` makes the workspace
   writable. The task names the paths a patch may touch, and the coordinator refuses a patch
   outside them.
-- `network: inference` allows only the route's model endpoint. `packages` adds the package proxy
-  and GitHub reads. `web` allows any host. Egress outside the list is denied by Omnigent's proxy.
+- Network is open for every worker. Omnigent 0.24 enforces per-host egress rules only for Codex
+  and the Claude SDK: Pi, OpenCode and Vibe over ACP refuse a sandbox that names them ("The
+  selected harness does not support os_env.sandbox.egress_rules"), and each needs the network
+  for its model. The profile's `network` class (`inference`, `packages`, `web`) is kept in the
+  policy and the worker's instructions, and becomes an egress list again once Omnigent enforces
+  one for these harnesses. Filesystem confinement is unchanged.
 - Each session starts in a fresh workspace, `<workspace_root>/<task id>-<UTC timestamp>`. A
   restart is a fresh session, never a resume of a half-written tree.
 - Sessions run as the worker account `omnigent`, never as the owner. Omnigent has no host setting

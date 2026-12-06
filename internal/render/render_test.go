@@ -61,37 +61,39 @@ func TestBundlesFailWhenTheCoordinatorSkillIsMissing(t *testing.T) {
 	}
 }
 
-func TestAReadOnlyProfileGetsNoWritablePathAndOnlyItsInferenceHost(t *testing.T) {
+func TestAReadOnlyProfileGetsNoWritablePath(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/pi-scout/config.yaml")
-	for _, want := range []string{"write_paths: []", "allow_network: false", "'* litellm.jorisjonkers.dev/**'", "name: fleet-pi-scout"} {
+	for _, want := range []string{"type: auto", "write_paths: []", "name: fleet-pi-scout"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
-	}
-	if n := strings.Count(cfg, "litellm.jorisjonkers.dev"); n != 1 {
-		t.Errorf("the inference host is listed %d times, want once:\n%s", n, cfg)
-	}
-	if strings.Contains(cfg, "packages.jorisjonkers.dev") {
-		t.Error("a read-only scout reaches the package proxy")
 	}
 	if agents := find(files, "bundles/pi-scout/AGENTS.md"); !strings.Contains(agents, "You change nothing") {
 		t.Errorf("instructions do not say read only:\n%s", agents)
 	}
 }
 
-func TestAWebProfileHasOpenNetworkAndNoEgressRules(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
-	cfg := find(files, "bundles/pi-research/config.yaml")
-	if !strings.Contains(cfg, "allow_network: true") || strings.Contains(cfg, "egress_rules") {
-		t.Fatalf("web profile:\n%s", cfg)
+// Pi, OpenCode and ACP refuse a sandbox that names egress rules, and every worker needs the
+// network for its model: no worker names them, whatever its network class.
+func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
+	p := repoPolicy(t)
+	files, _ := Bundles(p, "../..")
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+			continue
+		}
+		cfg := string(f.Body)
+		if !strings.Contains(cfg, "allow_network: true") || strings.Contains(cfg, "egress_rules") {
+			t.Errorf("%s:\n%s", f.Path, cfg)
+		}
 	}
 }
 
-func TestAWritingProfileReachesItsInferenceHostAndThePackageProxy(t *testing.T) {
+func TestAWritingProfileWritesItsWorkspace(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/opencode-implement/config.yaml")
-	for _, want := range []string{"'* litellm.jorisjonkers.dev/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
+	for _, want := range []string{"write_paths:\n            - .", "allow_network: true"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
@@ -125,7 +127,7 @@ func TestAProfileWhoseEveryRouteIsPublicIsToldToWorkOnPublicRepositories(t *test
 func TestTheVibeProfileRunsVibeOnItsGatewayProvider(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/vibe-implement/config.yaml")
-	for _, want := range []string{"harness: acp:vibe", "'* litellm.jorisjonkers.dev/**'"} {
+	for _, want := range []string{"harness: acp:vibe", "allow_network: true"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
@@ -150,20 +152,6 @@ func TestNoWorkerBundlePinsAModel(t *testing.T) {
 	}
 }
 
-func TestTheEgressListIsTheUnionOfTheProfileRoutesHosts(t *testing.T) {
-	p := repoPolicy(t)
-	vibeAPI, _ := p.Route("vibe-api")
-	zen, _ := p.Route("opencode-zen")
-	hosts, err := egressHosts(p, []policy.Route{vibeAPI, zen}, "inference")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"litellm.jorisjonkers.dev", "opencode.ai"}
-	if !slices.Equal(hosts, want) {
-		t.Fatalf("hosts = %v, want %v", hosts, want)
-	}
-}
-
 func TestModelNamesTheDefaultUnderTheGatewayPrefixOrAlone(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -183,17 +171,13 @@ func TestModelNamesTheDefaultUnderTheGatewayPrefixOrAlone(t *testing.T) {
 	}
 }
 
-func TestBundlesFailOnAnUnknownRouteOrAnEndpointWithoutAHost(t *testing.T) {
-	p := repoPolicy(t)
-	p.Profiles.Profiles[0].Routes = []string{"gone"}
-	if _, err := Bundles(p, "../.."); err == nil {
-		t.Error("no error for an unknown route")
-	}
-	for _, endpoint := range []string{"not a url", "%zz"} {
-		p = repoPolicy(t)
-		p.Routes.Endpoints["gateway"] = endpoint
-		if _, err := Bundles(p, "../.."); err == nil || !strings.Contains(err.Error(), "has no host") {
-			t.Errorf("endpoint %q: err = %v", endpoint, err)
+func TestBundlesFailOnAnUnknownRoute(t *testing.T) {
+	for _, integration := range []bool{false, true} {
+		p := repoPolicy(t)
+		i := slices.IndexFunc(p.Profiles.Profiles, func(pr policy.Profile) bool { return pr.Integration == integration })
+		p.Profiles.Profiles[i].Routes = []string{"gone"}
+		if _, err := Bundles(p, "../.."); err == nil {
+			t.Errorf("no error for an unknown route of %s", p.Profiles.Profiles[i].ID)
 		}
 	}
 }

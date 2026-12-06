@@ -9,13 +9,7 @@ name: vibe-implement
 os_env:
     cwd: .
     sandbox:
-        allow_network: false
-        egress_rules:
-            - '* litellm.jorisjonkers.dev/**'
-            - '* packages.jorisjonkers.dev/**'
-            - '* github.com/**'
-            - '* codeload.github.com/**'
-            - '* objects.githubusercontent.com/**'
+        allow_network: true
         type: auto
         write_paths:
             - .

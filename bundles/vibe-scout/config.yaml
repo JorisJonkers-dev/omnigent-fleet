@@ -9,9 +9,7 @@ name: fleet-vibe-scout
 os_env:
     cwd: .
     sandbox:
-        allow_network: false
-        egress_rules:
-            - '* litellm.jorisjonkers.dev/**'
+        allow_network: true
         type: auto
         write_paths: []
     type: caller_process

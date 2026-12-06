@@ -99,6 +99,8 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a Zen model not named free", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Models = []string{"x"} }, "is not a -free id"},
 		{"a gateway route without its block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Gateway = nil }, "a gateway route has"},
 		{"a gateway route with a native block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Native = &Native{} }, "a gateway route has"},
+		{"an endpoint that is not a URL", func(p *Policy, _ *Inventory) { p.Routes.Endpoints["gateway"] = "%zz" }, "has no host"},
+		{"an endpoint without a host", func(p *Policy, _ *Inventory) { p.Routes.Endpoints["gateway"] = "not a url" }, "has no host"},
 		{"no gateway endpoint", func(p *Policy, _ *Inventory) { delete(p.Routes.Endpoints, "gateway") }, "gateway_credential is not declared"},
 		{"no gateway credential", func(p *Policy, _ *Inventory) { p.Routes.GatewayCredential = "" }, "gateway_credential is not declared"},
 		{"no model prefix", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Gateway.ModelPrefix = "" }, "names no model prefix"},
