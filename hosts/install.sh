@@ -152,7 +152,10 @@ worker_env="# The environment the host service starts every worker session with:
 # package proxy settings are not here: omnigent-fleet-host adds them at service start, from
 # agent-kit's package token file.
 PATH=$tool_path:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
-$tool_vars}$opencode_skip"
+$tool_vars}
+# The coordinator's omnifleet reads this clone's policy and the private inventory.
+OMNIFLEET_POLICY=$repo/policy
+OMNIFLEET_INVENTORY=$inventory$opencode_skip"
 
 # The host service's entry point, on PATH: hosts/bootstrap.sh enables the service through it.
 wrapper="$HOME/.local/bin/omnigent-fleet-host"
@@ -166,6 +169,19 @@ if [ "$apply" = true ]; then
   fi
 elif ! cmp -s "$here/omnigent-fleet-host" "$wrapper"; then
   echo "--- $wrapper would be written (the host service's entry point)"
+fi
+
+# omnifleet on PATH, for the coordinator's fleet-routing skill: resolve picks a worker's model and
+# hosts lists the host ids. It is built from this clone, so a pull and a new install update it.
+fleet_cli="$HOME/.local/bin/omnifleet"
+if [ "$apply" = true ]; then
+  if (cd "$repo" && env -u GOBIN go build -o "$fleet_cli" ./cmd/omnifleet); then
+    echo "built $fleet_cli"
+  else
+    need "omnifleet on PATH" "(cd \"$repo\" && go build -o \"$fleet_cli\" ./cmd/omnifleet)"
+  fi
+elif [ ! -x "$fleet_cli" ]; then
+  echo "--- $fleet_cli would be built (the coordinator's routing helper)"
 fi
 
 worker_env_file="$HOME/.omnigent/worker.env"

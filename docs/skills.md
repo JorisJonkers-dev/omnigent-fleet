@@ -25,10 +25,10 @@ instead of our own" and "Routing".
 
 | Piece | Where | Why |
 |---|---|---|
-| `spawn: true` | `supervisor` bundle | Gives the coordinator `sys_session_create` and `sys_session_message`: it launches the `fleet-*` agents on a host (`placement: host` / `same_host` / `managed`) and talks to them, upstream's `polly` pattern |
+| `tools.agents` | `supervisor` bundle | Every worker profile is a declared sub-agent under `agents/<profile>/`: the coordinator starts one with `sys_session_send` (task, model, effort), reads it with `sys_session_get_history`, and sees it in the Subagents panel. Upstream's `polly` pattern, without its commit trailer |
+| `spawn: true` | `supervisor` bundle | Adds `sys_session_create`: the coordinator starts a registered `fleet-*` agent on another host (`placement: host`), for heavy work on the desktop |
 | The owner's Claude profile | `supervisor`, unconfined | agent-kit's skills (delegate, estate, review, TDD and others), MCP servers and language servers, already curated |
-| No inherited skills or MCP | worker bundles | Workers get only what their sandbox allows; they read the envelope and the repository |
-| `omnifleet dispatch` | outside Omnigent | Placement and the task envelope, for jobs started by the owner or a script rather than by the coordinator |
+| No inherited skills or MCP | worker bundles | Workers get only what their sandbox allows; they read the task and the repository |
 
 ## Routing
 
@@ -41,15 +41,13 @@ The coordinator routes each task itself (`skills/fleet-routing`). The layers:
   critic.
 - **`omnifleet resolve`** picks the model. It walks `policy/chains.yaml` against the live models.dev
   and gateway catalogs and prints `{route, harness, profile, model, vendor, effort, skipped}`. The
-  coordinator resolves before every dispatch and never names a model id from memory. It takes the
+  coordinator resolves before every delegation and never names a model id from memory. It takes the
   repository's `--visibility` (`public`, `private` or `unknown`, and unknown counts as private) and,
   for a critique, the writer's vendor.
-- **`omnifleet dispatch`** creates the session with that model. It refuses a worker job without
-  `--model` when the profile has a public route (a `vibe-*` job may go without: Vibe chooses its
-  own model on a route that may serve any repository), a public-only profile or route for a private
-  repository (`--visibility`), a critique
-  without `--writer-vendor`, and a critique model of the writer's vendor or one no family in
-  `policy/chains.yaml` places. Vendor names compare in any case; `anthropic` names the coordinator's own work.
+- **Omnigent** starts the worker: `sys_session_send` with the profile as `agent` and resolve's
+  `model` and `effort` in `args`. Resolve already refused what may not run: a public-only route
+  for a private repository, and a critique model of the writer's vendor. Vendor names compare in
+  any case; `anthropic` names the coordinator's own work.
 
 `.github/workflows/catalog.yml` runs daily. It downloads models.dev's api.json, checks every model
 id the policy names against it, and resolves every role for a public and a private repository,
@@ -73,7 +71,7 @@ request. They never update themselves.
 
 The fleet sets no per-profile limits on turns, minutes or spend, and no Omnigent cost-budget
 policies. Upstream recommends none, and its examples set none. A job may still name a turn or
-minute limit in its envelope. Spend is capped per account in the gateway.
+minute limit in its task. Spend is capped per account in the gateway.
 Upstream budgets also react only after the fact: #7359 is a sub-agent loop that reached $379 on
 a $100 limit.
 
@@ -128,7 +126,7 @@ gateway's existing dashboards. That needs no change to Omnigent.
 
 | Issue | Effect here |
 |---|---|
-| #14872 | Headless Pi ignores `max_output_tokens`; a truncated turn reports as completed. Checks in the envelope catch it |
+| #14872 | Headless Pi ignores `max_output_tokens`; a truncated turn reports as completed. The checks the coordinator runs catch it |
 | #15583 | Pi host skills not discovered before launch. Workers use no host skills |
 | #11719 | opencode-native's own Bash runs outside the OS sandbox. OpenCode profiles are on public repositories only, but the host account still matters: run them as the worker user |
 | #11844 | OpenCode ignores `opencode.json` when `opencode.jsonc` exists. Keep one of them in the worker home |

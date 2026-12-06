@@ -12,11 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/policy"
 )
-
-const sha = "0123456789abcdef0123456789abcdef01234567"
 
 // server is a fake Omnigent: answers keyed by "METHOD path", and every request body it saw.
 type server struct {
@@ -126,7 +125,7 @@ func TestWithoutACommandOrWithAnUnknownOneTheUsageIsPrintedAndTheExitIsTwo(t *te
 
 func TestABadFlagFailsEachCommand(t *testing.T) {
 	h := newHarness(t)
-	for _, cmd := range []string{"validate", "render", "host-config", "hosts", "plan", "dispatch", "drift", "resolve"} {
+	for _, cmd := range []string{"validate", "render", "host-config", "hosts", "drift", "resolve"} {
 		t.Run(cmd, func(_ *testing.T) {
 			h.expect(1, cmd, "--nope")
 		})
@@ -152,7 +151,7 @@ func TestValidateReportsAValidPolicyFindingsAndLoadErrors(t *testing.T) {
 func copyPolicy(t *testing.T, old, replacement string) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"routes.yaml", "profiles.yaml", "chains.yaml", "placement.yaml"} {
+	for _, name := range []string{"routes.yaml", "profiles.yaml", "chains.yaml"} {
 		data, err := os.ReadFile(filepath.Join(policyDir, name)) // #nosec G304 -- a fixed policy file name
 		if err != nil {
 			t.Fatal(err)
@@ -258,103 +257,6 @@ func TestTheServerAndTokenComeFromFlagsEnvironmentOrInventory(t *testing.T) {
 	h.expect(1, "hosts", "--policy", h.dir, "--inventory", h.inv)
 	h.cmdErr = nil
 	h.expectErr("127.0.0.1:1", "hosts", "--server", "http://127.0.0.1:1", "--policy", policyDir)
-}
-
-func TestPlanPrintsThePlacementAndItsReasons(t *testing.T) {
-	h := newHarness(t)
-	h.expect(0, "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "private")
-	if !strings.HasPrefix(h.out.String(), "desktop\tdesk\td1\tfallback=false") {
-		t.Fatal(h.out.String())
-	}
-	h.expectErr("no host may take", "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "portable", "--profile", "pi-implement", "--visibility", "public", "--no-fallback")
-	h.expectErr("needs --inventory", "plan", "--policy", policyDir, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public")
-	h.expect(1, "plan", "--policy", h.dir, "--inventory", h.inv, "--visibility", "public")
-	noServer := h.write("noserver.yaml", "hosts: []\n")
-	h.expectErr("no server", "plan", "--policy", policyDir, "--inventory", noServer, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public")
-	delete(h.srv.answers, "GET /v1/hosts")
-	h.expectErr("404", "plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public")
-}
-
-func TestPlanRefusesAJobWhoseVisibilityIsMissingOrNotOneOfTheThree(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"plan", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement"}
-	h.expectErr("plan needs --visibility public, private or unknown", base...)
-	h.expectErr(`not "gated"`, append(base, "--visibility", "gated")...)
-	h.expect(0, append(base, "--visibility", "unknown")...)
-}
-
-func envelope(h *harness, readOnly bool) string {
-	ro := "false"
-	if readOnly {
-		ro = "true"
-	}
-	return h.write("env-"+ro+".json", `{"id":"t1","repository":"o/r","base_commit":"`+sha+`","goal":"g","paths":["src"],"checks":["task test"],"read_only":`+ro+`,"max_turns":3,"max_minutes":4}`)
-}
-
-func TestDispatchPlacesAJobStartsItsSessionAndSendsTheEnvelope(t *testing.T) {
-	h := newHarness(t)
-	h.expect(0, "dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "private", "--model", "vibe-api/mistral-medium", "--envelope", envelope(h, false))
-	if !strings.Contains(h.out.String(), "session s1 on desktop") || !strings.Contains(h.out.String(), `"workspace": "/w/t1-`) {
-		t.Fatal(h.out.String())
-	}
-	created := strings.Join(h.srv.seen, "\n")
-	for _, want := range []string{`"agent_id":"a-impl"`, `"host_id":"d1"`, "Base commit: " + sha} {
-		if !strings.Contains(created, want) {
-			t.Fatalf("requests lack %q:\n%s", want, created)
-		}
-	}
-}
-
-func TestDispatchDryRunPrintsTheRequestAndCreatesNothing(t *testing.T) {
-	h := newHarness(t)
-	h.expect(0, "dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "short", "--profile", "pi-scout", "--visibility", "public", "--model", "vibe-api/mistral-medium", "--envelope", envelope(h, true))
-	if !strings.Contains(h.out.String(), `"host_id": "l1"`) {
-		t.Fatal(h.out.String())
-	}
-	for _, s := range h.srv.seen {
-		if strings.HasPrefix(s, "POST") {
-			t.Fatalf("dry run sent %s", s)
-		}
-	}
-}
-
-func TestDispatchToAManagedSandboxClonesTheRepository(t *testing.T) {
-	h := newHarness(t)
-	h.srv.answers["GET /v1/hosts"] = `{"hosts":[{"host_id":"m1","name":"k3s"}]}`
-	args := []string{"dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "portable", "--profile", "pi-implement", "--visibility", "public", "--model", "vibe-api/mistral-medium", "--envelope", envelope(h, false)}
-	h.expectErr("pass --repo-url", args...)
-	h.expect(0, append(args, "--repo-url", "https://github.com/o/r.git")...)
-	if !strings.Contains(h.out.String(), `"host_type": "managed"`) || !strings.Contains(h.out.String(), `"workspace": "https://github.com/o/r.git"`) {
-		t.Fatal(h.out.String())
-	}
-}
-
-func TestDispatchRefusesWhatItCannotStartSafely(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--visibility", "public", "--model", "vibe-api/mistral-medium"}
-	run := func(want string, extra ...string) {
-		t.Helper()
-		h.expectErr(want, append(append([]string{"dispatch"}, base...), extra...)...)
-	}
-	run("no such file", "--profile", "pi-implement", "--envelope", filepath.Join(h.dir, "none.json"))
-	run("unexpected end of JSON input", "--profile", "pi-implement", "--envelope", h.write("junk.json", "{"))
-	run("not a full commit id", "--profile", "pi-implement", "--envelope", h.write("short.json", `{"id":"t","repository":"r","goal":"g","base_commit":"abc","read_only":true}`))
-	run("the envelope's read_only is false", "--profile", "pi-scout", "--envelope", envelope(h, false))
-	run("the envelope's read_only is true", "--profile", "pi-implement", "--envelope", envelope(h, true))
-	run("unknown profile", "--profile", "ghost", "--envelope", envelope(h, false))
-	h.srv.answers["GET /v1/agents"] = `{"data":[]}`
-	run("is not registered", "--profile", "pi-implement", "--envelope", envelope(h, false))
-	delete(h.srv.answers, "GET /v1/agents")
-	run("GET /v1/agents?scope=user&limit=100: 404", "--profile", "pi-implement", "--envelope", envelope(h, false))
-}
-
-func TestDispatchReportsASessionWhoseFirstMessageFailed(t *testing.T) {
-	h := newHarness(t)
-	args := []string{"dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public", "--model", "vibe-api/mistral-medium", "--envelope", envelope(h, false)}
-	delete(h.srv.answers, "POST /v1/sessions/s1/events")
-	h.expectErr("session s1 created, first message not sent", args...)
-	delete(h.srv.answers, "POST /v1/sessions")
-	h.expectErr("POST /v1/sessions: 404", args...)
 }
 
 func TestDriftComparesRegisteredAgentsWithTheBundles(t *testing.T) {
@@ -505,7 +407,6 @@ func TestResolveRefusesWhatItCannotChoose(t *testing.T) {
 	dev, gateway := liveCatalogs(h)
 	h.expectErr("resolve needs --role", "resolve", "--policy", policyDir)
 	h.expectErr("resolve needs --visibility public, private or unknown", "resolve", "--policy", policyDir, "--role", "scout")
-	h.expectErr("resolve needs --catalog", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
 	h.expectErr("critique needs the writer's vendor", "resolve", "--policy", policyDir, "--role", "critique", "--visibility", "public", "--catalog", dev)
 	h.expectErr(`--writer-vendor "openai" is not one of none, anthropic`, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev, "--writer-vendor", "openai")
 	h.expectErr(`no chain for role "ghost"`, "resolve", "--policy", policyDir, "--role", "ghost", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
@@ -517,146 +418,6 @@ func TestResolveRefusesWhatItCannotChoose(t *testing.T) {
 	freeOnly := h.write("gw-free.json", `{"data":[{"id":"free/glm-5.3-flash"}]}`)
 	h.expectErr("public route for a private repository", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "private", "--catalog", empty, "--gateway-models", freeOnly)
 	h.expectErr("visibility unknown", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "unknown", "--catalog", empty, "--gateway-models", freeOnly)
-}
-
-func TestDispatchSendsTheChosenModelAndEffort(t *testing.T) {
-	h := newHarness(t)
-	args := []string{"dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-scout", "--visibility", "public", "--envelope", envelope(h, true), "--model", "vibe-api/mistral-medium", "--effort", "high"}
-	h.expect(0, args...)
-	for _, want := range []string{`"model_override": "vibe-api/mistral-medium"`, `"reasoning_effort": "high"`} {
-		if !strings.Contains(h.out.String(), want) {
-			t.Fatalf("the request lacks %q:\n%s", want, h.out.String())
-		}
-	}
-	h.expect(0, "dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-scout", "--visibility", "private", "--envelope", envelope(h, true), "--model", "vibe-api/mistral-medium")
-	h.expect(0, "dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public", "--envelope", envelope(h, false), "--model", "vibe-api/mistral-medium-9", "--effort", "medium")
-	if !strings.Contains(strings.Join(h.srv.seen, "\n"), `"model_override":"vibe-api/mistral-medium-9"`) {
-		t.Fatalf("the session request lacks the model:\n%s", strings.Join(h.srv.seen, "\n"))
-	}
-	if !strings.Contains(strings.Join(h.srv.seen, "\n"), `"reasoning_effort":"medium"`) {
-		t.Fatalf("the session request lacks the effort:\n%s", strings.Join(h.srv.seen, "\n"))
-	}
-	h.expect(0, "dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "opencode-scout", "--visibility", "public", "--envelope", envelope(h, true), "--model", "opencode-go/qwen3.8-flash")
-	if !strings.Contains(h.out.String(), `"model_override": "opencode-go/qwen3.8-flash"`) {
-		t.Fatalf("a native route's model is not sent:\n%s", h.out.String())
-	}
-}
-
-func TestDispatchRefusesAModelItsProfileCannotServe(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--envelope", envelope(h, true)}
-	h.expectErr(`no route of profile pi-scout serves model "nope/x"`, append(base, "--profile", "pi-scout", "--visibility", "public", "--model", "nope/x")...)
-	h.expectErr("public route", append(base, "--profile", "opencode-scout", "--visibility", "private", "--model", "opencode/hy4-flash-free")...)
-	h.expectErr("the repository's visibility is unknown", append(base, "--profile", "opencode-scout", "--visibility", "unknown", "--model", "opencode/hy4-flash-free")...)
-}
-
-func TestDispatchRefusesAWorkerJobWithoutAModel(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--visibility", "public"}
-	cases := []struct {
-		name string
-		args []string
-	}{
-		{"an implementer's job", []string{"--profile", "opencode-implement", "--envelope", envelope(h, false)}},
-		{"a scout's dry run", []string{"--profile", "opencode-scout", "--envelope", envelope(h, true), "--dry-run"}},
-		{"a Vibe critique, whose vendor must be known", []string{"--profile", "vibe-critique", "--envelope", envelope(h, true), "--writer-vendor", "glm", "--dry-run"}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name+" without a model is refused", func(_ *testing.T) {
-			h.expectErr("needs --model", append(base, tc.args...)...)
-		})
-	}
-	// Vibe over ACP chooses its own model, on a route that may serve any repository.
-	h.expect(0, append(base, "--profile", "vibe-implement", "--envelope", envelope(h, false), "--dry-run")...)
-	// The coordinator integrates, so its bundle carries the model its own configuration names.
-	h.expect(0, append(base, "--profile", "supervisor", "--envelope", envelope(h, false), "--dry-run")...)
-	if !strings.Contains(h.out.String(), `"agent_id": "fleet-supervisor"`) {
-		t.Fatalf("the coordinator's job is not placed:\n%s", h.out.String())
-	}
-}
-
-func TestDispatchRefusesACritiqueWithoutAnIndependentWriterVendor(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"dispatch", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--visibility", "public", "--envelope", envelope(h, true), "--profile", "pi-critique"}
-	h.expectErr("needs --writer-vendor", append(base, "--model", "vibe-api/mistral-medium")...)
-	h.expect(0, append(base, "--model", "vibe-api/mistral-medium", "--writer-vendor", "none", "--dry-run")...)
-	h.expect(0, append(base, "--model", "vibe-api/mistral-medium", "--writer-vendor", "anthropic", "--dry-run")...)
-	h.expectErr("needs --model", append(base, "--writer-vendor", "glm")...)
-	h.expectErr("is a mistral model, and the writer's vendor is mistral", append(base, "--model", "vibe-api/mistral-medium-9", "--writer-vendor", "mistral")...)
-	h.expectErr("unknown vendor", append(base, "--model", "vibe-api/magistral-medium", "--writer-vendor", "glm")...)
-	h.expectErr(`--writer-vendor "openai"`, append(base, "--model", "vibe-api/mistral-medium", "--writer-vendor", "openai")...)
-	h.expect(0, append(base, "--model", "vibe-api/mistral-medium-9", "--writer-vendor", "GLM", "--dry-run")...)
-	if !strings.Contains(h.out.String(), `"model_override": "vibe-api/mistral-medium-9"`) {
-		t.Fatalf("the reviewer's model is not sent:\n%s", h.out.String())
-	}
-}
-
-func TestDispatchLetsAWorkerThatIsNotACritiqueRunTheWritersVendor(t *testing.T) {
-	h := newHarness(t)
-	h.expect(0, "dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "pi-implement", "--visibility", "public", "--envelope", envelope(h, false), "--model", "vibe-api/mistral-medium", "--writer-vendor", "mistral")
-	if !strings.Contains(h.out.String(), `"model_override": "vibe-api/mistral-medium"`) {
-		t.Fatalf("the implementer's model is not sent:\n%s", h.out.String())
-	}
-}
-
-func TestDispatchRefusesAFreeOfferingItsRouteDoesNotRun(t *testing.T) {
-	h := newHarness(t)
-	base := []string{"dispatch", "--dry-run", "--policy", policyDir, "--inventory", h.inv, "--kind", "heavy", "--profile", "opencode-scout", "--visibility", "public", "--envelope", envelope(h, true)}
-	h.expectErr("is a free offering, and route opencode-go does not run free offerings", append(base, "--model", "opencode-go/hy4-flash-free")...)
-	h.expectErr("route opencode-zen runs only free offerings", append(base, "--model", "opencode/glm-5.3-flash")...)
-	h.expect(0, append(base, "--model", "opencode/deepseek-v4.1-flash-free")...)
-}
-
-func TestModelAfterPrefixIsTheModelTheRoutesCatalogNames(t *testing.T) {
-	gateway := policy.Route{ID: "api", Gateway: &policy.Gateway{ModelPrefix: "api/"}}
-	native := policy.Route{ID: "go", Native: &policy.Native{Provider: "opencode-go"}}
-	launcher := policy.Route{ID: "vibe", Native: &policy.Native{Launcher: "vibe-acp"}}
-	bare := policy.Route{ID: "bare"}
-	cases := []struct {
-		name  string
-		route policy.Route
-		model string
-		want  string
-	}{
-		{"a gateway route strips its prefix", gateway, "api/mistral-medium", "mistral-medium"},
-		{"a native route strips its provider", native, "opencode-go/qwen3.8-flash", "qwen3.8-flash"},
-		{"a native route without a provider names the model as it is", launcher, "mistral-medium", "mistral-medium"},
-		{"a route with neither block names the model as it is", bare, "mistral-medium", "mistral-medium"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := modelAfterPrefix(tc.route, tc.model); got != tc.want {
-				t.Fatalf("modelAfterPrefix(%q) = %q, want %q", tc.model, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestRouteForModelNamesTheRouteOfAModelID(t *testing.T) {
-	p := policy.Policy{Routes: policy.Routes{Routes: []policy.Route{
-		{ID: "api", Gateway: &policy.Gateway{ModelPrefix: "api/"}},
-		{ID: "go", Native: &policy.Native{Provider: "opencode-go"}},
-		{ID: "vibe", Native: &policy.Native{Launcher: "vibe-acp"}},
-	}}}
-	pr := policy.Profile{ID: "pi-scout", Routes: []string{"api", "go", "vibe", "gone"}}
-	cases := []struct {
-		name  string
-		model string
-		want  string
-	}{
-		{"a gateway route by its model prefix", "api/mistral-medium", "api"},
-		{"a native route by its provider", "opencode-go/qwen3.8-flash", "go"},
-		{"a native route without a provider serves no model id", "/qwen", ""},
-		{"a model no route of the profile serves", "nope/x", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := routeForModel(p, pr, tc.model)
-			if got.ID != tc.want || ok != (tc.want != "") {
-				t.Fatalf("routeForModel(%q) = %q, %t, want %q", tc.model, got.ID, ok, tc.want)
-			}
-		})
-	}
 }
 
 func TestTheTokenFallsBackToTheStoredLogin(t *testing.T) {
@@ -696,4 +457,64 @@ func TestTheTokenFallsBackToTheStoredLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.expectErr("auth_tokens.json", "hosts", "--policy", policyDir, "--inventory", h.inv)
+}
+
+func TestResolveWithoutACatalogDownloadsModelsDevAndCachesItForADay(t *testing.T) {
+	h := newHarness(t)
+	dev, _ := liveCatalogs(h)
+	body, err := os.ReadFile(dev) //nolint:gosec // the test's own catalog file
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.srv.answers["GET /api.json"] = string(body)
+	h.vars["XDG_CACHE_HOME"] = filepath.Join(h.dir, "cache")
+	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	if !strings.Contains(h.out.String(), `"model": "opencode-go/qwen3.8-flash"`) {
+		t.Fatalf("the downloaded catalog did not decide:\n%s", h.out.String())
+	}
+	cached := filepath.Join(h.dir, "cache", "omnifleet", "models.dev.json")
+	// A fresh copy is used without asking again.
+	delete(h.srv.answers, "GET /api.json")
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	// An old copy is used, with a note, when the download fails.
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(cached, old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	if !strings.Contains(h.errOut.String(), "using the catalog from") {
+		t.Fatalf("stderr lacks the note on the old copy: %q", h.errOut.String())
+	}
+}
+
+func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
+	h := newHarness(t)
+	h.vars["HOME"] = h.dir
+	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
+	h.expectErr("api.json: 404", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	h.vars["OMNIFLEET_CATALOG_URL"] = "http://127.0.0.1:1/api.json"
+	h.expectErr("127.0.0.1:1", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	h.vars["OMNIFLEET_CATALOG_URL"] = "http://bad host/"
+	h.expectErr("invalid", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	h.srv.answers["GET /api.json"] = "{}"
+	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
+	// The cache directory cannot be made under a file, nor the catalog written into a read-only one.
+	h.vars["XDG_CACHE_HOME"] = h.write("a-file", "")
+	h.expectErr("not a directory", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+	ro := filepath.Join(h.dir, "ro")
+	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a read-only directory, to make the write fail
+		t.Fatal(err)
+	}
+	h.vars["XDG_CACHE_HOME"] = ro
+	h.expectErr("permission denied", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
+}
+
+func TestThePolicyDirectoryComesFromTheEnvironment(t *testing.T) {
+	h := newHarness(t)
+	h.vars["OMNIFLEET_POLICY"] = policyDir
+	h.expect(0, "validate")
 }

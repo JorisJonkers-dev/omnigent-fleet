@@ -20,10 +20,9 @@ func writeFiles(t *testing.T, files map[string]string) string {
 }
 
 const (
-	routesYAML    = "endpoints: {gateway: https://l.example/v1}\ngateway_credential: K\nroutes:\n  - {id: a, harness: pi, entitlement: e, pricing: metered, path: gateway, data_scope: any, status: enabled, models: [m], gateway: {model_prefix: a/}}\n"
-	profilesYAML  = "profiles:\n  - {id: p, routes: [a], access: read-only, network: inference}\n"
-	chainsYAML    = "families:\n  f: {vendor: v, match: [\"f-*\"]}\nchains:\n  look: [{route: a, family: f, effort: high}]\n"
-	placementYAML = "job_kinds:\n  heavy: {prefer: [desktop], fallback: [managed]}\nrules:\n  - {id: r, rule: text}\n"
+	routesYAML   = "endpoints: {gateway: https://l.example/v1}\ngateway_credential: K\nroutes:\n  - {id: a, harness: pi, entitlement: e, pricing: metered, path: gateway, data_scope: any, status: enabled, models: [m], gateway: {model_prefix: a/}}\n"
+	profilesYAML = "profiles:\n  - {id: p, routes: [a], access: read-only, network: inference}\n"
+	chainsYAML   = "families:\n  f: {vendor: v, match: [\"f-*\"]}\nchains:\n  look: [{route: a, family: f, effort: high}]\n"
 )
 
 func TestTheRepositoryPolicyLoadsAndHasNoFindings(t *testing.T) {
@@ -41,7 +40,7 @@ func TestTheRepositoryPolicyLoadsAndHasNoFindings(t *testing.T) {
 }
 
 func TestLoadReadsEachPolicyFile(t *testing.T) {
-	dir := writeFiles(t, map[string]string{"routes.yaml": routesYAML, "profiles.yaml": profilesYAML, "chains.yaml": chainsYAML, "placement.yaml": placementYAML})
+	dir := writeFiles(t, map[string]string{"routes.yaml": routesYAML, "profiles.yaml": profilesYAML, "chains.yaml": chainsYAML})
 	p, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -61,9 +60,6 @@ func TestLoadReadsEachPolicyFile(t *testing.T) {
 	if p.Chains.Families["f"].Vendor != "v" || p.Chains.Chains["look"][0].Effort != "high" {
 		t.Fatalf("chains = %+v", p.Chains)
 	}
-	if p.Placement.JobKinds["heavy"].Prefer[0] != "desktop" {
-		t.Fatalf("placement = %+v", p.Placement)
-	}
 }
 
 func TestLoadFailsOnTheFirstMissingOrMalformedFile(t *testing.T) {
@@ -75,7 +71,6 @@ func TestLoadFailsOnTheFirstMissingOrMalformedFile(t *testing.T) {
 		{"no routes file", map[string]string{}, "routes.yaml"},
 		{"no profiles file", map[string]string{"routes.yaml": routesYAML}, "profiles.yaml"},
 		{"no chains file", map[string]string{"routes.yaml": routesYAML, "profiles.yaml": profilesYAML}, "chains.yaml"},
-		{"no placement file", map[string]string{"routes.yaml": routesYAML, "profiles.yaml": profilesYAML, "chains.yaml": chainsYAML}, "placement.yaml"},
 		{"an unknown field", map[string]string{"routes.yaml": "routez: []\n"}, "routez"},
 	}
 	for _, tc := range cases {

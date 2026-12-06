@@ -36,34 +36,80 @@ type File struct {
 	Body []byte
 }
 
-// Bundles renders the bundle of every profile. The coordinator's bundle ships its skills, read
-// from <skillsRoot>/skills.
+// Bundles renders the bundle of every profile. The coordinator's bundle also carries every worker
+// as an Omnigent sub-agent under agents/<profile>/, which its tools.agents declares, so the
+// coordinator starts workers with Omnigent's own sys_session_send and sees them in the Subagents
+// panel. It ships its skills, read from <skillsRoot>/skills.
 func Bundles(p policy.Policy, skillsRoot string) ([]File, error) {
-	var files []File
+	var files, subAgents []File
+	var workers []string
 	for _, pr := range p.Profiles.Profiles {
-		routes := make([]policy.Route, 0, len(pr.Routes))
-		for _, id := range pr.Routes {
-			r, ok := p.Route(id)
-			if !ok {
-				return nil, fmt.Errorf("profile %s: unknown route %s", pr.ID, id)
-			}
-			routes = append(routes, r)
+		if pr.Integration {
+			continue
 		}
-		cfg, err := bundleConfig(p, pr, routes)
+		cfg, md, err := bundle(p, pr, nil)
 		if err != nil {
 			return nil, err
 		}
 		dir := "bundles/" + pr.ID + "/"
-		files = append(files,
-			File{Path: dir + "config.yaml", Body: cfg},
-			File{Path: dir + "AGENTS.md", Body: []byte(instructions(pr, routes))},
-		)
+		files = append(files, File{Path: dir + "config.yaml", Body: cfg}, File{Path: dir + "AGENTS.md", Body: md})
+		// As a sub-agent the worker is named by its profile, which tools.agents lists.
+		sub := []byte(strings.Replace(string(cfg), "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1))
+		for _, coord := range coordinators(p) {
+			dir := "bundles/" + coord + "/agents/" + pr.ID + "/"
+			subAgents = append(subAgents, File{Path: dir + "config.yaml", Body: sub}, File{Path: dir + "AGENTS.md", Body: md})
+		}
+		workers = append(workers, pr.ID)
+	}
+	var coords []File
+	for _, pr := range p.Profiles.Profiles {
+		if !pr.Integration {
+			continue
+		}
+		cfg, md, err := bundle(p, pr, workers)
+		if err != nil {
+			return nil, err
+		}
+		dir := "bundles/" + pr.ID + "/"
+		coords = append(coords, File{Path: dir + "config.yaml", Body: cfg}, File{Path: dir + "AGENTS.md", Body: md})
 	}
 	skills, err := skillFiles(skillsRoot)
 	if err != nil {
 		return nil, err
 	}
-	return append(files, skills...), nil
+	return slices.Concat(coords, files, subAgents, skills), nil
+}
+
+// coordinators are the ids of the profiles that integrate: the coordinator, which delegates.
+func coordinators(p policy.Policy) []string {
+	var ids []string
+	for _, pr := range p.Profiles.Profiles {
+		if pr.Integration {
+			ids = append(ids, pr.ID)
+		}
+	}
+	return ids
+}
+
+// bundle renders one profile's config.yaml and AGENTS.md; workers are the sub-agents a coordinator
+// declares.
+func bundle(p policy.Policy, pr policy.Profile, workers []string) (cfg, md []byte, err error) {
+	routes := make([]policy.Route, 0, len(pr.Routes))
+	for _, id := range pr.Routes {
+		r, ok := p.Route(id)
+		if !ok {
+			return nil, nil, fmt.Errorf("profile %s: unknown route %s", pr.ID, id)
+		}
+		routes = append(routes, r)
+	}
+	cfg, err = bundleConfig(p, pr, routes, workers)
+	if err != nil {
+		return nil, nil, err
+	}
+	if pr.Integration {
+		return cfg, []byte(coordinatorInstructions(pr)), nil
+	}
+	return cfg, []byte(instructions(pr, routes)), nil
 }
 
 // skillFiles copies the coordinator's skills into its bundle. A skill the list names must exist
@@ -81,7 +127,7 @@ func skillFiles(root string) ([]File, error) {
 }
 
 // Model is the default model id a gateway provider names: the route's default model under the
-// route's prefix. A route without a default_model names none, because dispatch picks a model,
+// route's prefix. A route without a default_model names none, because the coordinator picks a model,
 // per job.
 func Model(r policy.Route) string {
 	if r.DefaultModel == "" {
@@ -93,12 +139,12 @@ func Model(r policy.Route) string {
 	return r.DefaultModel
 }
 
-func bundleConfig(p policy.Policy, pr policy.Profile, routes []policy.Route) ([]byte, error) {
+func bundleConfig(p policy.Policy, pr policy.Profile, routes []policy.Route, workers []string) ([]byte, error) {
 	sandbox, err := sandboxSpec(p, pr, routes)
 	if err != nil {
 		return nil, err
 	}
-	// A worker bundle pins no model: dispatch chooses one, per job.
+	// A worker bundle pins no model: the coordinator chooses one, per task.
 	executor := map[string]any{"harness": routes[0].Harness}
 	doc := map[string]any{
 		"spec_version": 1,
@@ -107,10 +153,12 @@ func bundleConfig(p policy.Policy, pr policy.Profile, routes []policy.Route) ([]
 		"executor":     map[string]any{"type": "omnigent", "config": executor},
 		"os_env":       map[string]any{"type": "caller_process", "cwd": ".", "sandbox": sandbox},
 	}
-	// The coordinator delegates through Omnigent's session tools (sys_session_create and
-	// sys_session_message), launching the fleet-* agents.
+	// The coordinator delegates through Omnigent's own session tools: sys_session_send starts a
+	// declared worker as a tracked sub-agent, and spawn grants sys_session_create, which starts a
+	// registered fleet-* agent on another host.
 	if pr.Integration {
 		doc["spawn"] = true
+		doc["tools"] = map[string]any{"agents": workers}
 	}
 	body, _ := yaml.Marshal(doc) // maps of strings, numbers and lists always marshal
 	ids := make([]string, 0, len(routes))
@@ -189,7 +237,7 @@ func inferenceHost(p policy.Policy, r policy.Route) (string, error) {
 	return u.Hostname(), nil
 }
 
-// publicOnly reports whether every route given serves public data only, so no dispatch of the
+// publicOnly reports whether every route given serves public data only, so no delegation to the
 // profile can reach a provider that may keep prompts with private work.
 func publicOnly(routes []policy.Route) bool {
 	for _, r := range routes {
@@ -204,14 +252,14 @@ func instructions(pr policy.Profile, routes []policy.Route) string {
 	var b strings.Builder
 	b.WriteString("<!-- Generated by `omnifleet render` from policy/. Do not edit. -->\n")
 	fmt.Fprintf(&b, "# %s\n\n%s\n\n", pr.ID, pr.Description)
-	b.WriteString("You are one worker of a fleet run by a single coordinator. Your task message is a task envelope:\n")
-	b.WriteString("a task id, a repository, a pinned base commit, the paths you may change, the checks that\n")
-	b.WriteString("decide acceptance and the limits that stop you. Do that task and nothing else.\n\n")
+	b.WriteString("You are one worker of a fleet run by a single coordinator. Your task message names a task id,\n")
+	b.WriteString("a repository, a pinned base commit, the paths you may change, the checks that decide\n")
+	b.WriteString("acceptance and the limits that stop you. Do that task and nothing else.\n\n")
 	b.WriteString("- Work only on the base commit you were given. If the checkout is not at it, stop and say so.\n")
 	if pr.Access == "read-only" {
 		b.WriteString("- You change nothing. Answer with findings, each with file:line evidence.\n")
 	} else {
-		b.WriteString("- Change only the paths the envelope names. Run its checks before you finish.\n")
+		b.WriteString("- Change only the paths the task names. Run its checks before you finish.\n")
 		b.WriteString("- Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH. Build caches live in your session's own home and start empty.\n")
 		b.WriteString("- Do not commit, push, merge or publish. The coordinator integrates your patch.\n")
 	}
@@ -227,7 +275,7 @@ func instructions(pr policy.Profile, routes []policy.Route) string {
 		b.WriteString("- Review independently: report each finding as blocking or not, with evidence. Do not fix.\n")
 		b.WriteString("- Language servers (gopls, rust-analyzer, pyright, ruby-lsp, typescript-language-server) are on PATH; use them to check types and references before you report.\n")
 	}
-	// Data scope is a fact of the route the dispatch picks, so only a profile whose every route
+	// Data scope is a fact of the route each delegation picks, so only a profile whose every route
 	// is public-only can say it up front.
 	if publicOnly(routes) {
 		b.WriteString("- Your model is a free provider that may keep prompts. You work on public repositories only.\n")
@@ -235,6 +283,26 @@ func instructions(pr policy.Profile, routes []policy.Route) string {
 	b.WriteString("\n")
 	b.WriteString("Finish with: the task id, the changed paths, the checks you ran with their exact commands\n")
 	b.WriteString("and results, and anything that blocked you.\n")
+	return b.String()
+}
+
+// coordinatorInstructions are the coordinator's AGENTS.md: it plans and delegates through Omnigent,
+// and its fleet-routing skill says how.
+func coordinatorInstructions(pr policy.Profile) string {
+	var b strings.Builder
+	b.WriteString("<!-- Generated by `omnifleet render` from policy/. Do not edit. -->\n")
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n", pr.ID, pr.Description)
+	b.WriteString("You coordinate the fleet's workers. Plan the goal, split it into tasks, delegate each task to\n")
+	b.WriteString("one worker, check what comes back, and integrate it. Your workers are Omnigent sub-agents:\n")
+	b.WriteString("start each with sys_session_send, read it with sys_session_get_history, and close it with\n")
+	b.WriteString("sys_session_close. Use the fleet-routing skill before every delegation; it says which worker\n")
+	b.WriteString("takes a task and which model it runs.\n\n")
+	b.WriteString("- Do small tasks yourself. Delegate when a worker is cheaper or independent of you.\n")
+	b.WriteString("- Workers do not commit, push or merge. You review their patch, run the checks yourself, and\n")
+	b.WriteString("  commit it as the owner. Commits, pull requests and issues carry no credit to an agent, a\n")
+	b.WriteString("  model or a provider, and no trailer that names one.\n")
+	b.WriteString("- A critique runs on another vendor than the work it reviews.\n")
+	b.WriteString("- Never send employer repositories to a worker.\n")
 	return b.String()
 }
 
@@ -261,7 +329,7 @@ func (c *hostConfig) add(r policy.Route) {
 	case strings.HasPrefix(r.Harness, "acp:"):
 		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
 	case r.Gateway != nil && c.gateway == nil:
-		// One provider for every gateway route: dispatch sends a model whose prefix selects the
+		// One provider for every gateway route: the coordinator sends a model whose prefix selects the
 		// account. The provider names the route's default model only when the route has one.
 		openai := map[string]any{
 			"base_url":     c.p.Routes.Endpoints["gateway"],

@@ -36,7 +36,7 @@
 
 | Owner | Holds |
 |---|---|
-| This repository | Routes, profiles, placement, the generated bundles, host config, the server's Intent |
+| This repository | Routes, profiles, model chains, the generated bundles, host config, the server's Intent |
 | `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots and tools roots |
 | agent-kit | The client launchers (`claude-personal`, `vibe-acp`) and the Vibe home's gateway provider, the secret store reader `agent-kit-secret`, and the coordinator's profile: its skills, MCP servers, plugins and language servers |
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
@@ -46,8 +46,8 @@ exactly one gateway credential, `LITELLM_OMNIGENT_KEY`, in its secret store; its
 only the command that reads it. Subscriptions hold none: they use their client's own sign-in.
 
 The gateway is a single Omnigent `providers` entry per host. A bundle pins no model: the gateway
-provider names the first gateway route's `default_model`, and dispatch sends a full model id whose
-prefix selects the account. Simpler designs were checked
+provider names the first gateway route's `default_model`, and the coordinator sends a full model id
+whose prefix selects the account. Simpler designs were checked
 and rejected: Omnigent 0.24.0 has no
 server-level gateway that hosts inherit, and the gateway's OIDC sign-in needs an Enterprise
 licence.
@@ -63,7 +63,7 @@ A route separates four facts that the old setup mixed together:
 | Pricing | `subscription`, `metered`, `free`, `included` |
 | Path | `native`: the client's own account sign-in. `gateway`: the estate's model gateway, where the model prefix selects the account |
 
-Where a job runs is a separate decision, made by placement. A route never names a host.
+Where a job runs is a separate decision, made by the coordinator. A route never names a host.
 
 The routes and their harnesses follow the owner's rules:
 
@@ -94,7 +94,7 @@ bundle per pair. The only declared profile is the coordinator, `supervisor`.
 Worker harnesses: `pi` (the `vibe-api` and `free` routes), `opencode` (`opencode-zen` and
 `opencode-go`) and `vibe`. That gives 12 worker bundles, from `pi-scout` to `vibe-critique`. A
 profile's routes are its harness's routes that are not disabled. No profile pins a model: the
-bundle names only the harness and the sandbox shape, and dispatch chooses a model, per job.
+bundle names only the harness and the sandbox shape, and the coordinator chooses a model, per task.
 `opencode-go-free` joins once one of its offerings is verified, `local` once its model server is
 back, and Claude workers once a sandboxed Claude session keeps its sign-in.
 
@@ -102,9 +102,8 @@ Implementers get no open web. A worker that can write and reach any host can be 
 page into sending private code anywhere. When an implementer needs documentation, it says so, and
 the coordinator sends a `research` worker.
 
-Placement refuses a profile for a private repository only when every one of its routes is
-public-only. A profile with routes of mixed data scope may be placed; the model chosen per
-dispatch decides what may be sent. No profile works on employer repositories: the fleet runs on
+`omnifleet resolve` refuses a public-only route for a private repository, and for one of unknown
+visibility: the model chosen per task decides what may be sent. No profile works on employer repositories: the fleet runs on
 self-hosted infrastructure.
 
 ## Isolation
@@ -112,7 +111,7 @@ self-hosted infrastructure.
 Isolation is enforced at the OS boundary. Tool selection chooses capabilities; it never confines.
 
 - `access: read-only` gives the sandbox no writable path. `write-assigned` makes the workspace
-  writable. The task envelope names the paths a patch may touch, and integration refuses a patch
+  writable. The task names the paths a patch may touch, and the coordinator refuses a patch
   outside them.
 - `network: inference` allows only the route's model endpoint. `packages` adds the package proxy
   and GitHub reads. `web` allows any host. Egress outside the list is denied by Omnigent's proxy.
@@ -135,28 +134,20 @@ fleet's free rungs run on OpenCode Zen. The package proxy key reaches workers as
 value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
 into the service definition; it grants reads of public packages only.
 
-## Placement
+## Delegation
 
-`policy/placement.yaml` gives each job kind its preferred hosts and its fallbacks:
+Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a
+sub-agent (`tools.agents`, with the workers under `agents/<profile>/`), so the coordinator starts
+a worker with `sys_session_send`, passing the task, the model and the effort, and the worker shows
+in the Subagents panel. `spawn: true` adds `sys_session_create`, which starts a registered
+`fleet-*` agent on another host: heavy work goes to the desktop when it is online, and otherwise
+runs on the coordinator's own host.
 
-| Kind | Prefers | Falls back to |
-|---|---|---|
-| `heavy` | desktop | managed |
-| `short` | laptop, desktop | managed |
-| `portable` | managed | desktop, laptop |
-
-`omnifleet plan` prints the decision and the reason each host was passed over: not in the
-inventory, disabled, not registered, or offline. Every host runs every profile and takes any
-number of sessions; the owner decides what to start where. A fallback is always reported;
-`--no-fallback` refuses instead. A host that loses its connection does not stop being used by
-the server's sessions. Placement only avoids it for new work.
-
-## Task envelope
-
-Every job carries an envelope (`internal/task`): id, repository, a full 40-character base commit,
-branch, goal, paths, checks, and optional limits on turns and minutes. A writing job must name its paths
-and checks. `dispatch` checks the envelope against the profile's access before it creates a
-session, and sends the envelope as the first message.
+What the fleet adds is the routing: `omnifleet resolve` picks the worker and its model from
+`policy/chains.yaml` and the live catalog, and the coordinator's `fleet-routing` skill says when
+to delegate, how to brief a worker and how a critique stays on another vendor. OpenCode and Pi
+list no models before a session starts, so Omnigent's own `sys_list_models` cannot choose for
+them.
 
 ## Deferred
 

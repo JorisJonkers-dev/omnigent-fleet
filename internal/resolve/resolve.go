@@ -1,4 +1,4 @@
-// Package resolve chooses the model of one dispatch from the live catalogs. A role's chain names
+// Package resolve chooses the model of one delegation from the live catalogs. A role's chain names
 // routes and model families, never model ids, so a provider's new release is picked up without a
 // policy change; the data rules and the reviewer's independence are enforced here, in code, and
 // every rung that is skipped is reported with its reason.
@@ -25,7 +25,7 @@ const CritiqueRole = "critique"
 // wrote itself, or work several vendors contributed to.
 const None = "none"
 
-// Input is one dispatch: which role runs, and what is known about the data and the writer.
+// Input is one delegation: which role runs, and what is known about the data and the writer.
 type Input struct {
 	// Role is the worker role whose chain decides.
 	Role string
@@ -46,7 +46,7 @@ type Catalogs struct {
 	Gateway []byte
 }
 
-// Choice is the model one dispatch runs, and every rung it skipped before that one.
+// Choice is the model one delegation runs, and every rung it skipped before that one.
 type Choice struct {
 	Route   string   `json:"route"`
 	Harness string   `json:"harness"`
@@ -87,7 +87,7 @@ func Resolve(p policy.Policy, in Input, cat Catalogs) (Choice, error) {
 }
 
 // try is what one rung offers, or why it is skipped. An error is a policy the code cannot walk:
-// validation reports those before a dispatch reaches here.
+// validation reports those before a delegation reaches here.
 func try(p policy.Policy, in Input, lists catalogs, rung policy.Rung) (Choice, string, error) {
 	r, ok := p.Route(rung.Route)
 	if !ok {

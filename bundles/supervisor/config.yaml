@@ -13,3 +13,17 @@ os_env:
     type: caller_process
 spawn: true
 spec_version: 1
+tools:
+    agents:
+        - pi-scout
+        - pi-research
+        - pi-implement
+        - pi-critique
+        - opencode-scout
+        - opencode-research
+        - opencode-implement
+        - opencode-critique
+        - vibe-scout
+        - vibe-research
+        - vibe-implement
+        - vibe-critique

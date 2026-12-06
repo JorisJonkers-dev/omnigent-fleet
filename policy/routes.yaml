@@ -6,7 +6,7 @@
 #   pricing      subscription | metered | free | included
 #   path         native: the client's own account sign-in, never an API key
 #                gateway: the estate's model gateway; the model prefix selects the account
-# Where a job runs (desktop, laptop, managed sandbox) is placement's, never a route's.
+# Where a job runs (desktop, laptop, managed sandbox) is the coordinator's, never a route's.
 #
 # Subscriptions run only on their own client, because that is what the subsidised access covers:
 # both Vibe plans on Vibe, OpenCode Zen and OpenCode Go on OpenCode, Claude on Claude Code.
