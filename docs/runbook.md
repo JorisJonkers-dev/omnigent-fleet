@@ -22,66 +22,73 @@ production credentials, billing, or estate changes.
 Omnigent sessions never run as the owner. A session sees the folder it is started in, and the
 owner's home holds SSH keys, GitHub tokens and employer credentials, while Omnigent has no host
 setting that limits where a session may start. Each host runs Omnigent as a separate worker
-account, `omnigent`: a standard user with no administrator rights, its own home, clones,
-toolchains and secrets, and none of the owner's. Run the bootstrap as yourself, after agent-kit
-setup (which mints the machine's gateway key and writes the package proxy key):
+account, `omnigent`: a standard user with no administrator rights and its own home, clones,
+clients, keys and sign-ins.
+
+One command sets a host up, run as yourself after agent-kit setup (which mints the worker's
+gateway keys and writes the package proxy key). On NixOS, deploy nix-config's
+`services.omnigentWorker` first: it declares the account and the `omnigent-host` unit.
 
 ```sh
 inv=~/Projects/JorisJonkers-dev/omnigent-fleet-private/inventory.yaml
-sh hosts/bootstrap.sh --role laptop --inventory "$inv"
+sh hosts/setup.sh --role laptop --inventory "$inv" --check     # what it would do
+sh hosts/setup.sh --role laptop --inventory "$inv" --migrate   # do it, and move your history
 ```
 
-It uses sudo for the steps that need it, stops at the first step it cannot finish with the fix,
-and checks first at every step, so re-run it after a fix:
+Each step prints ✓ (right already), + (changed), ~ (would change, with `--check`) or ✗ with the
+fix. A run changes only what is missing or stale, so run it again after a fix or a pull. It
+uses sudo for the steps that need it.
 
-1. Checks: your home is closed to other accounts (mode 700). The worker account exists: on macOS
-   the script creates it, hidden, with a random password nobody keeps; on NixOS it comes from
-   nix-config's `omnigent` module. It is no administrator.
-2. The fleet's public clone in the worker's `~/Projects/JorisJonkers-dev/omnigent-fleet`, at
-   `--ref` (default `main`), and a copy of the inventory.
-3. The worker's secrets, each written once into a file only the worker reads, under
-   `~/.config/omnigent-worker` unless named otherwise. A background account's keychain is locked,
-   so agent-kit's secret store cannot serve it:
-   - `LITELLM_OMNIGENT_KEY`, copied from your secret store; Omnigent's gateway provider reads it
-     with `cat`.
-   - The package proxy key, copied to the worker's `~/.config/jorisjonkers/packages-token`.
+1. **account:** your home is closed to other accounts; the worker account exists (macOS: created
+   here, hidden, with a random password nobody keeps) and is no administrator.
+2. **clone:** the fleet's public clone in the worker's `~/Projects/JorisJonkers-dev/omnigent-fleet`,
+   at `--ref` (default `main`), and a copy of the inventory.
+3. **secrets**, each in a file under the worker's `~/.config/omnigent-worker` that only it reads
+   (a background account's keychain is locked):
+   - the four gateway keys, copied from your secret store: `LITELLM_OMNIGENT_KEY` (Pi),
+     `LITELLM_OMNIGENT_OPENCODE_KEY` and `LITELLM_OMNIGENT_FREE_KEY` (OpenCode) and
+     `LITELLM_OMNIGENT_VIBE_KEY` (Vibe). A key cannot tell which client calls it, so the Vibe
+     plans and the public-only free pool each have their own;
+   - the package proxy key, copied;
    - `CLAUDE_CODE_OAUTH_TOKEN`: paste the output of `claude setup-token`, run with your personal
-     subscription. The coordinator's launcher (`hosts/claude-personal`) reads it just before
-     Claude starts; it is never in the service's environment.
-   - The OpenCode API key (Zen and the Go plan), pasted, into the worker's OpenCode `auth.json`.
-   - A GitHub fine-grained token, pasted: resource owner JorisJonkers-dev, Contents and Pull
-     requests read and write. The worker's own `gh` stores it and serves git over HTTPS. The
-     worker commits with your name and email: you review and are the author of record.
-4. `hosts/worker-bootstrap.sh`, as the worker: mise, then `hosts/install.sh --apply` (the
-   toolchains with Pi and Claude Code, the `omnigent` client, `~/.omnigent/config.yaml`,
-   `~/.omnigent/worker.env` and the host service's scripts), then `omnigent login`, which prints a
-   link you open to sign the worker in, then `hosts/register-bundles.sh` (section 3).
-5. The host service, as the worker, started at boot without anyone logged in: a launchd daemon
-   (`/Library/LaunchDaemons/dev.jorisjonkers.omnigent-worker.plist`, written by the script) on
-   macOS, the `omnigent-host` systemd unit from nix-config on NixOS.
-6. This host's id, once the server lists it online, recorded in the inventory.
+     subscription. `hosts/claude-personal` reads it just before Claude starts;
+   - one GitHub fine-grained token per owner (`FLEET_TOKEN_OWNERS`, by default JorisJonkers-dev and
+     ExtraToast): Contents and Pull requests read and write. git and `gh` pick the token for the
+     repository's owner (`hosts/git-credential-fleet`, `hosts/gh`). Everything is authored as
+     you: the worker commits with your git name and email.
+4. **worker**, run as the worker (`setup.sh --worker`), which never reads your home:
+   - the pinned toolchains and clients (`hosts/workers/mise.toml`): Claude Code, Codex, Pi, the
+     Vibe CLI, gh and the languages; OpenCode is the system's (Homebrew, or nix-config);
+   - the `omnigent` client and `omnifleet`;
+   - the launchers and the generated configs: `~/.omnigent/config.yaml`, `~/.omnigent/worker.env`,
+     OpenCode's gateway providers (`omnifleet harness-config opencode`, every model the worker's
+     keys list) and the Vibe home `~/.vibe-litellm` (`omnifleet harness-config vibe`). Every
+     model goes through the gateway except Claude's and Codex's account sign-ins;
+   - Codex signed in to your personal ChatGPT account and the worker signed in to Omnigent: each
+     prints a link and a code to open once;
+   - the fleet's agents on the server (section 3).
+5. **migrate**, with `--migrate`: your Claude (`~/.claude-personal`), OpenCode, Pi and Vibe
+   history moves into the worker account, once per tool. Only sessions under
+   `~/Projects/<owner>` move, and only for owners whose clones do not commit as `@nedap.com`: the
+   employer's work stays. Paths are rewritten to the worker's home so a session resumes in the
+   worker's clone. No credential moves: Claude's settings lose `env`, hooks and helpers, OpenCode
+   its account and credential rows, and no Pi or Vibe sign-in is read.
+6. **service:** the host service as the worker, at boot, with nobody logged in: a launchd daemon
+   on macOS (`/Library/LaunchDaemons/dev.jorisjonkers.omnigent-worker.plist`), the
+   `omnigent-host` unit on NixOS.
+7. **host id:** recorded in the inventory once the server lists the host online, committed and
+   pushed.
 
 `~/.omnigent/worker.env` is the environment every session starts with: each pinned toolchain's
-bin directory first on PATH, with `GOROOT`, `JAVA_HOME` and the rustup toolchain, so each session
-runs the pinned toolchains and keeps its build caches in its own session home. Mise shims are not
-used: a shim resolves only inside a directory whose `mise.toml` pins the tool, and outside one it
-fails, which Omnigent reports as a harness version that is too low. The service starts through
-`omnigent-fleet-host`, which loads `worker.env` and the package proxy settings at every start and
-names them in `OMNIGENT_RUNNER_ENV_PASSTHROUGH`. A change takes effect at the next service start.
-
-The Vibe workers need agent-kit's Vibe launchers, which the worker account does not have; its host
-config leaves them out. Both hosts are `always_on: false`; when the desktop is offline, the
-coordinator runs the work on its own host.
-
-Step 6 finds this machine in `omnifleet hosts` by its hostname, writes its id to the `host_id` of
-the `--role` entry in the private inventory, and commits and pushes that repository. `omnifleet`
-signs in with the token `omnigent login` stored in `~/.omnigent/auth_tokens.json`, unless
-`OMNIFLEET_TOKEN` or `OMNIFLEET_TOKEN_COMMAND` gives one.
+bin directory first on PATH, not mise shims, which fail outside a directory that pins the tool.
+The service starts through `omnigent-fleet-host`, which loads it and the package proxy settings
+and names them in `OMNIGENT_RUNNER_ENV_PASSTHROUGH`; no key is in it. Both hosts are
+`always_on: false`; when the desktop is offline, the coordinator runs the work on its own host.
 
 ## 3. Register the bundles
 
-`hosts/bootstrap.sh` does this in step 5, on every host, so a bootstrap after a bundle change
-registers it. To do it on its own, signed in:
+`hosts/setup.sh` does this in step 4, on every host, so a run after a bundle change registers
+it. To do it on its own, signed in:
 
 ```sh
 sh hosts/register-bundles.sh --server https://omnigent.jorisjonkers.dev --inventory "$inv"
@@ -99,8 +106,9 @@ worker as an Omnigent sub-agent with `sys_session_send`, which shows it in the S
 and sends heavy work to the desktop with `sys_session_create`. Its `fleet-routing` skill says
 which worker takes a task.
 
-Before each delegation it runs `omnifleet resolve`, which `install.sh --apply` builds into
-`~/.local/bin`; `worker.env` points it at this clone's `policy/` and the private inventory:
+Before each delegation it runs `omnifleet resolve`, which `hosts/setup.sh` builds into the
+worker's `~/.local/bin`; `worker.env` points it at the clone's `policy/`, the private inventory
+and the worker's gateway keys, with which it reads the gateway's model list:
 
 ```sh
 omnifleet resolve --role implement --visibility private
@@ -127,17 +135,20 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 - **Server:** Renovate bumps the tag and digest in `Dockerfile` together. Merge, release, and
   check `/health` and the version in the UI. Sessions on connected hosts reconnect on their own.
 - **Host clients:** bump `OMNIGENT_VERSION` in `hosts/versions.env` in the same change as the
-  server, then run `hosts/bootstrap.sh` again on each host. The package proxy serves a release
-  7 days after it is published; until then `OMNIFLEET_OMNIGENT_FROM_PYPI=1 sh hosts/bootstrap.sh …`
+  server, then run `hosts/setup.sh` again on each host. The package proxy serves a release
+  7 days after it is published; until then `OMNIFLEET_OMNIGENT_FROM_PYPI=1 sh hosts/setup.sh …`
   installs the pinned client from pypi.org.
 
 ## 7. Rotate a credential
 
-- **Gateway credential** (`LITELLM_OMNIGENT_KEY`): revoke it with agent-kit
-  (`agent-kit-keys --table <agent-kit>/registry/generated/workstation-secrets.json revoke
-  LITELLM_OMNIGENT_KEY`), then run agent-kit setup there, which mints a new one, then remove the worker's
-  `~/.config/omnigent-worker/LITELLM_OMNIGENT_KEY` and run `hosts/bootstrap.sh` again. Pi reads it per session through
-  `auth_command`, so no restart.
+- **Gateway keys** (`LITELLM_OMNIGENT_KEY` for Pi, `LITELLM_OMNIGENT_OPENCODE_KEY`,
+  `LITELLM_OMNIGENT_FREE_KEY`, `LITELLM_OMNIGENT_VIBE_KEY`): revoke one with agent-kit
+  (`agent-kit-keys --table <agent-kit>/registry/generated/workstation-secrets.json revoke NAME`),
+  run agent-kit setup, which mints a new one, then remove the worker's
+  `~/.config/omnigent-worker/NAME` and run `hosts/setup.sh` again. Every harness reads its key
+  per session, so no restart.
+- **Claude token or a GitHub token:** remove its file in the worker's `~/.config/omnigent-worker`
+  (`sudo rm`) and run `hosts/setup.sh` again; it asks for a new one.
 - **OIDC client secret:** in the estate repository, `bootstrap/secrets.sh --only omnigent --rotate`.
   The cookie secret is never rotated by that script; write a new one to Vault by hand.
 - **OIDC client or cookie secret, after a write:** the Project's rotation is

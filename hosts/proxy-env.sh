@@ -1,11 +1,11 @@
 # shellcheck shell=sh
 # The package proxy settings, sourced by omnigent-fleet-host (for every session) and by
-# worker-bootstrap.sh (for the worker account's own installs). Sourced, never run.
+# hosts/setup.sh (for the worker account's own installs). Sourced, never run.
 #
 # proxy_env: when the worker account holds the package proxy key, export every package manager's
 # settings for packages.jorisjonkers.dev and list them in OMNIGENT_RUNNER_ENV_PASSTHROUGH; set
 # proxy_basic to the proxy URL with credentials, for Bundler's mirror. Returns 1 without a key.
-# The key is the workstation key agent-kit setup writes; hosts/bootstrap.sh copies it into the
+# The key is the workstation key agent-kit setup writes; hosts/setup.sh copies it into the
 # worker account at $XDG_CONFIG_HOME/jorisjonkers/packages-token.
 
 # pass NAME...: let Omnigent sessions see these variables. Omnigent hands a session only an

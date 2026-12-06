@@ -74,6 +74,9 @@ hosts:
 func (h *harness) write(name, body string) string {
 	h.t.Helper()
 	path := filepath.Join(h.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		h.t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		h.t.Fatal(err)
 	}
@@ -231,8 +234,8 @@ func TestHostConfigPrintsARoleAndRefusesWhatItCannotRender(t *testing.T) {
 		t.Fatal(h.out.String())
 	}
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l", "--secrets-dir", "/s")
-	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/LITELLM_OMNIGENT_KEY") || strings.Contains(out, "acp:") || strings.Contains(out, "vibe-acp") {
-		t.Fatalf("a worker account's config reads the secret store or names ACP agents:\n%s", out)
+	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/LITELLM_OMNIGENT_KEY") || strings.Contains(out, "agent-kit-secret") {
+		t.Fatalf("a worker account's config reads the secret store:\n%s", out)
 	}
 	h.expectErr("needs --inventory", "host-config", "--policy", policyDir, "--role", "laptop")
 	h.expectErr(`no host with role "tablet"`, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "tablet")
@@ -351,12 +354,10 @@ func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 		return "{" + strings.Join(parts, ",") + "}"
 	}
 	both := h.write("both.json", catalogFor("opencode", "opencode-go"))
-	zenOnly := h.write("zen.json", catalogFor("opencode"))
 	h.expect(0, "models", "--policy", policyDir, "--catalog", both)
 	if !strings.Contains(h.out.String(), "every checked model is listed") || !strings.Contains(h.errOut.String(), "route vibe-api not checked") {
 		t.Fatalf("stdout %q stderr %q", h.out.String(), h.errOut.String())
 	}
-	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", zenOnly)
 	gw := h.write("gw.json", `{"data":[]}`)
 	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", both, "--gateway-models", gw)
 	if !strings.Contains(h.out.String(), "vibe-api/") {
@@ -370,12 +371,15 @@ func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 	h.expect(1, "models", "--bogus")
 }
 
+// gatewayList is a gateway model list that covers the repository policy's gateway routes in part.
+const gatewayList = `{"data":[{"id":"vibe-api/mistral-medium-9"},{"id":"free/hy3-flash"},{"id":"opencode-go/glm-5.3-flash"},{"id":"opencode-go/qwen3.8-flash"},{"id":"opencode-go/deepseek-v4.1-flash"}]}`
+
 // liveCatalogs writes a models.dev answer and a gateway list that cover some of the repository
 // policy's routes: the native OpenCode routes read models.dev, the gateway routes the list.
 func liveCatalogs(h *harness) (dev, gateway string) {
 	h.t.Helper()
 	dev = h.write("dev.json", `{"opencode-go":{"models":{"glm-5.3-flash":{"tool_call":true},"qwen3.8-flash":{"tool_call":true},"deepseek-v4.1-flash":{"tool_call":true},"glm-9-flash":{"tool_call":true,"status":"deprecated"}}},"opencode":{"models":{"deepseek-v4.1-flash-free":{"tool_call":true}}}}`)
-	gateway = h.write("gw.json", `{"data":[{"id":"vibe-api/mistral-medium-9"},{"id":"free/hy3-flash"}]}`)
+	gateway = h.write("gw.json", gatewayList)
 	return dev, gateway
 }
 
@@ -383,7 +387,7 @@ func TestResolvePrintsTheModelItsChainChooses(t *testing.T) {
 	h := newHarness(t)
 	dev, gateway := liveCatalogs(h)
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
-	for _, want := range []string{`"route": "opencode-go"`, `"harness": "opencode"`, `"profile": "opencode-scout"`, `"model": "opencode-go/qwen3.8-flash"`, `"vendor": "qwen"`} {
+	for _, want := range []string{`"route": "opencode-go"`, `"harness": "opencode"`, `"profile": "opencode-scout"`, `"model": "litellm-opencode-go/qwen3.8-flash"`, `"vendor": "qwen"`} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, h.out.String())
 		}
@@ -396,12 +400,12 @@ func TestResolvePrintsTheModelItsChainChooses(t *testing.T) {
 	if !strings.Contains(h.out.String(), `"effort": "high"`) {
 		t.Fatalf("stdout lacks the effort:\n%s", h.out.String())
 	}
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "critique", "--visibility", "unknown", "--catalog", dev, "--writer-vendor", "glm")
-	if !strings.Contains(h.out.String(), `"model": "opencode-go/deepseek-v4.1-flash"`) {
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "critique", "--visibility", "unknown", "--catalog", dev, "--gateway-models", gateway, "--writer-vendor", "glm")
+	if !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/deepseek-v4.1-flash"`) {
 		t.Fatalf("stdout lacks the reviewer's model:\n%s", h.out.String())
 	}
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--visibility", "public", "--catalog", dev, "--writer-vendor", "none")
-	if !strings.Contains(h.out.String(), `"model": "opencode-go/glm-5.3-flash"`) {
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway, "--writer-vendor", "none")
+	if !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/glm-5.3-flash"`) {
 		t.Fatalf("none as the writer's vendor changed the choice:\n%s", h.out.String())
 	}
 }
@@ -473,8 +477,12 @@ func TestResolveWithoutACatalogDownloadsModelsDevAndCachesItForADay(t *testing.T
 	h.srv.answers["GET /api.json"] = string(body)
 	h.vars["XDG_CACHE_HOME"] = filepath.Join(h.dir, "cache")
 	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
+	h.srv.answers["GET /models"] = gatewayList
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.vars["OMNIFLEET_SECRETS_DIR"] = filepath.Join(h.dir, "secrets")
+	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "k\n")
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public")
-	if !strings.Contains(h.out.String(), `"model": "opencode-go/qwen3.8-flash"`) {
+	if !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/qwen3.8-flash"`) {
 		t.Fatalf("the downloaded catalog did not decide:\n%s", h.out.String())
 	}
 	cached := filepath.Join(h.dir, "cache", "omnifleet", "models.dev.json")
@@ -490,6 +498,45 @@ func TestResolveWithoutACatalogDownloadsModelsDevAndCachesItForADay(t *testing.T
 	if !strings.Contains(h.errOut.String(), "using the catalog from") {
 		t.Fatalf("stderr lacks the note on the old copy: %q", h.errOut.String())
 	}
+}
+
+func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
+	h := newHarness(t)
+	dev, _ := liveCatalogs(h)
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.vars["OMNIFLEET_SECRETS_DIR"] = filepath.Join(h.dir, "secrets")
+	h.vars["XDG_CACHE_HOME"] = filepath.Join(h.dir, "cache")
+	resolve := []string{"resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev}
+	h.write("secrets/LITELLM_OMNIGENT_KEY", "a\n")
+	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "b\n")
+	h.expectErr("/models: 404", resolve...)
+	h.srv.answers["GET /models"] = "nope"
+	h.expectErr("gateway model list", resolve...)
+	// Two keys that list the same models: each id once.
+	h.srv.answers["GET /models"] = gatewayList
+	h.expect(0, resolve...)
+	body, err := os.ReadFile(filepath.Join(h.dir, "cache", "omnifleet", "gateway-models.json"))
+	if err != nil || strings.Count(string(body), "opencode-go/qwen3.8-flash") != 1 {
+		t.Fatalf("%v %s", err, body)
+	}
+	// A list older than an hour is asked for again.
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(h.dir, "cache", "omnifleet", "gateway-models.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.expect(0, resolve...)
+	// A cache that cannot be written fails.
+	h.vars["XDG_CACHE_HOME"] = h.write("cache-file", "")
+	h.expect(1, resolve...)
+	ro := filepath.Join(h.dir, "ro")
+	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a directory the test makes unwritable
+		t.Fatal(err)
+	}
+	h.vars["XDG_CACHE_HOME"] = ro
+	h.expect(1, resolve...)
 }
 
 func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
@@ -510,7 +557,7 @@ func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a read-only directory, to make the write fail
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a directory the test makes unwritable //nolint:gosec // a read-only directory, to make the write fail
 		t.Fatal(err)
 	}
 	h.vars["XDG_CACHE_HOME"] = ro
@@ -521,4 +568,26 @@ func TestThePolicyDirectoryComesFromTheEnvironment(t *testing.T) {
 	h := newHarness(t)
 	h.vars["OMNIFLEET_POLICY"] = policyDir
 	h.expect(0, "validate")
+}
+
+func TestHarnessConfigPrintsAWorkersOpenCodeAndVibeConfigs(t *testing.T) {
+	h := newHarness(t)
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.srv.answers["GET /models"] = gatewayList
+	secrets := filepath.Join(h.dir, "secrets")
+	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "k\n")
+	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
+	if !strings.Contains(h.out.String(), `"litellm-opencode-go"`) || !strings.Contains(h.out.String(), "qwen3.8-flash") {
+		t.Fatal(h.out.String())
+	}
+	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "vibe")
+	if !strings.Contains(h.out.String(), "LITELLM_OMNIGENT_VIBE_KEY") {
+		t.Fatal(h.out.String())
+	}
+	h.expectErr("needs --secrets-dir", "harness-config", "--policy", policyDir, "--harness", "opencode")
+	h.expectErr(`unknown harness "x"`, "harness-config", "--policy", policyDir, "--harness", "x")
+	h.expect(1, "harness-config", "--policy", h.dir, "--harness", "vibe")
+	h.expect(1, "harness-config", "--bogus")
+	h.srv.answers["GET /models"] = "nope"
+	h.expectErr("gateway model list", "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
 }

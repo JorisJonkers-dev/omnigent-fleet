@@ -1,0 +1,22 @@
+#!/bin/sh
+# The worker account's Vibe ACP launcher, named in ~/.omnigent/config.yaml. It starts the pinned
+# vibe-acp (hosts/workers/mise.toml) with the fleet's Vibe home, whose provider reaches the Vibe
+# plans through the gateway, and puts the gateway key in the variable that provider names, for
+# this process only.
+set -eu
+secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
+key="$secrets/LITELLM_OMNIGENT_VIBE_KEY"
+[ -s "$key" ] || { echo "vibe-acp: no $key; run hosts/setup.sh" >&2; exit 1; }
+LITELLM_OMNIGENT_VIBE_KEY=$(cat "$key")
+VIBE_HOME="$HOME/.vibe-litellm"
+export LITELLM_OMNIGENT_VIBE_KEY VIBE_HOME
+# The real vibe-acp, not this launcher: the first one on PATH outside this launcher's directory.
+self_dir=$(cd "$(dirname "$0")" && pwd)
+real=''
+IFS=:
+for dir in $PATH; do
+  [ "$dir" != "$self_dir" ] && [ -x "$dir/vibe-acp" ] && { real="$dir/vibe-acp"; break; }
+done
+unset IFS
+[ -n "$real" ] || { echo "vibe-acp: the pinned vibe-acp is not on PATH; run hosts/setup.sh" >&2; exit 1; }
+exec "$real" "$@"

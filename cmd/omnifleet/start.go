@@ -31,6 +31,8 @@ const usage = `omnifleet: the fleet's policy, bundles and model routing for Omni
   render      [--policy DIR] [--out DIR] [--check]       write bundles/ from the policy
   host-config --inventory FILE --role ROLE --launchers DIR
                                                          print a host's ~/.omnigent/config.yaml
+  harness-config --harness opencode|vibe --secrets-dir DIR
+                                                         print a worker account's OpenCode or Vibe config
   hosts       [--server URL]                             list connected hosts
   drift       [--policy DIR] [--server URL]              compare bundles with registered agents
   models      --catalog FILE [--gateway-models FILE]     check model ids against models.dev's
@@ -71,13 +73,14 @@ func start(ctx context.Context, args []string, e env) int {
 		return 2
 	}
 	commands := map[string]func(context.Context, []string, env) error{
-		"validate":    cmdValidate,
-		"render":      cmdRender,
-		"host-config": cmdHostConfig,
-		"hosts":       cmdHosts,
-		"models":      cmdModels,
-		"resolve":     cmdResolve,
-		"drift":       cmdDrift,
+		"validate":       cmdValidate,
+		"render":         cmdRender,
+		"host-config":    cmdHostConfig,
+		"harness-config": cmdHarnessConfig,
+		"hosts":          cmdHosts,
+		"models":         cmdModels,
+		"resolve":        cmdResolve,
+		"drift":          cmdDrift,
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
@@ -227,12 +230,44 @@ func cmdRender(_ context.Context, args []string, e env) error {
 	return nil
 }
 
+// cmdHarnessConfig prints a worker account's OpenCode config (opencode.json, with every model the
+// gateway lists to the worker's keys) or the config.toml of its Vibe home.
+func cmdHarnessConfig(ctx context.Context, args []string, e env) error {
+	var c common
+	fs := newFlags("harness-config", e, &c)
+	harness := fs.String("harness", "", "opencode or vibe")
+	secrets := fs.String("secrets-dir", "", "the worker account's directory of secret files")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	p, err := policy.Load(c.policyDir)
+	if err != nil {
+		return err
+	}
+	switch *harness {
+	case "opencode":
+		if *secrets == "" {
+			return errors.New("harness-config opencode needs --secrets-dir")
+		}
+		ids, _, err := gatewayIDs(ctx, e, p, *secrets)
+		if err != nil {
+			return err
+		}
+		_, err = e.stdout.Write(render.OpenCodeConfig(p, ids, *secrets))
+		return err
+	case "vibe":
+		_, err = e.stdout.Write(render.VibeConfig(p))
+		return err
+	}
+	return fmt.Errorf("unknown harness %q: opencode or vibe", *harness)
+}
+
 func cmdHostConfig(_ context.Context, args []string, e env) error {
 	var c common
 	fs := newFlags("host-config", e, &c)
 	role := fs.String("role", "", "host role in the inventory")
-	launchers := fs.String("launchers", "", "absolute directory of agent-kit's launchers on the host, e.g. /home/<worker>/.local/bin")
-	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store; leaves out the ACP agents, which need agent-kit")
+	launchers := fs.String("launchers", "", "absolute directory of the client launchers on the host, e.g. /home/<worker>/.local/bin")
+	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -450,6 +485,13 @@ func cmdResolve(ctx context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
+	if *gwPath == "" {
+		listed, err := liveGateway(ctx, e, p, time.Now())
+		if err != nil {
+			return err
+		}
+		*gwPath = listed
+	}
 	writerVendor, err := resolve.ParseWriterVendor(p, *writer)
 	if err != nil {
 		return err
@@ -570,11 +612,100 @@ func liveCatalog(ctx context.Context, e env, now time.Time) (string, error) {
 	return path, nil
 }
 
+// gatewayMaxAge is how long the gateway's model list is reused: the gateway changes its
+// deployments far more often than models.dev changes a model.
+const gatewayMaxAge = time.Hour
+
+// liveGateway is the path of the gateway's model list as this host's keys see it, cached for an
+// hour, or "" when the host holds none of the keys. Each key lists only its own access groups, so
+// the list is the union over every key the policy names that has a file in the secrets
+// directory ($OMNIFLEET_SECRETS_DIR, by default the worker account's ~/.config/omnigent-worker).
+func liveGateway(ctx context.Context, e env, p policy.Policy, now time.Time) (string, error) {
+	dir := e.getenv("XDG_CACHE_HOME")
+	if dir == "" {
+		dir = filepath.Join(e.getenv("HOME"), ".cache")
+	}
+	path := filepath.Join(dir, "omnifleet", "gateway-models.json")
+	if info, err := os.Stat(path); err == nil && now.Sub(info.ModTime()) < gatewayMaxAge {
+		return path, nil
+	}
+	secrets := or(e.getenv("OMNIFLEET_SECRETS_DIR"), filepath.Join(e.getenv("HOME"), ".config", "omnigent-worker"))
+	ids, held, err := gatewayIDs(ctx, e, p, secrets)
+	if err != nil || !held {
+		return "", err
+	}
+	var list struct {
+		Data []map[string]string `json:"data"`
+	}
+	for _, id := range ids {
+		list.Data = append(list.Data, map[string]string{"id": id})
+	}
+	body, _ := json.Marshal(list) //nolint:errchkjson // a list of strings always marshals
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// gatewayIDs is the union of the gateway's model lists over every key the policy names that has
+// a file in the secrets directory, and whether there was one.
+func gatewayIDs(ctx context.Context, e env, p policy.Policy, secrets string) ([]string, bool, error) {
+	url := or(e.getenv("OMNIFLEET_GATEWAY_URL"), p.Routes.Endpoints["gateway"]) + "/models"
+	var out []string
+	held := false
+	for _, name := range credentials(p) {
+		key, err := os.ReadFile(filepath.Join(secrets, name)) //nolint:gosec // a key file the policy names
+		if err != nil {
+			continue
+		}
+		held = true
+		body, err := downloadWith(ctx, e.http, url, strings.TrimSpace(string(key)))
+		if err != nil {
+			return nil, true, err
+		}
+		ids, err := catalog.GatewayIDs(body)
+		if err != nil {
+			return nil, true, err
+		}
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, held, nil
+}
+
+// credentials are the gateway keys the policy names: Pi's, then each OpenCode route's.
+func credentials(p policy.Policy) []string {
+	names := []string{p.Routes.GatewayCredential}
+	for _, r := range p.Routes.Routes {
+		if r.Gateway != nil && r.Gateway.Credential != "" {
+			names = append(names, r.Gateway.Credential)
+		}
+		if r.Native != nil && r.Native.Credential != "" {
+			names = append(names, r.Native.Credential)
+		}
+	}
+	return names
+}
+
 // download is the body of a GET that answers 200.
 func download(ctx context.Context, c *http.Client, url string) ([]byte, error) {
+	return downloadWith(ctx, c, url, "")
+}
+
+// downloadWith is download with a bearer token, when one is given.
+func downloadWith(ctx context.Context, c *http.Client, url, token string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.Do(req)
 	if err != nil {

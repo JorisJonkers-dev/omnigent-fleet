@@ -38,13 +38,18 @@ type Native struct {
 	// Launcher is the command, on the host's launcher directory, that starts the client signed
 	// in to this route's account.
 	Launcher string `yaml:"launcher"`
+	// Credential, on a route whose endpoint is the gateway, is the key its launcher reads.
+	Credential string `yaml:"credential"`
 }
 
 // Gateway is a route through the estate's model gateway. The gateway holds the upstream
-// credential, the model mapping and the account cap. A route names only the model prefix that
-// selects its account; every gateway route of a host shares that host's one credential.
+// credential, the model mapping and the account cap. A route names the model prefix that selects
+// its account. A Pi route uses the host's gateway_credential; an OpenCode route names the
+// OpenCode provider the worker's opencode.json declares for it and the key that provider reads.
 type Gateway struct {
 	ModelPrefix string `yaml:"model_prefix"`
+	Provider    string `yaml:"provider"`
+	Credential  string `yaml:"credential"`
 }
 
 // Candidate is an offering not yet classified by billing evidence.

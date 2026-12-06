@@ -1,7 +1,7 @@
 #!/bin/sh
 # Register the fleet's agents on the server: every bundle in bundles/ is uploaded with
 # `omnigent agent add`, which replaces an agent of the same name in place. Run it signed in
-# (`omnigent login`); hosts/bootstrap.sh runs it on every host.
+# (`omnigent login`); hosts/setup.sh runs it on every host.
 #
 #   sh hosts/register-bundles.sh --server URL [--inventory PATH]
 #

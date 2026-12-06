@@ -189,6 +189,9 @@ func MayRun(r policy.Route, id string) bool {
 // modelID is how a harness names the chosen model: a gateway route's prefix and the id, or a
 // native route's provider and the id.
 func modelID(r policy.Route, id string) string {
+	if r.Gateway != nil && r.Gateway.Provider != "" {
+		return r.Gateway.Provider + "/" + id
+	}
 	if r.Gateway != nil {
 		return r.Gateway.ModelPrefix + id
 	}

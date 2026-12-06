@@ -91,7 +91,7 @@ func TestAWebProfileHasOpenNetworkAndNoEgressRules(t *testing.T) {
 func TestAWritingProfileReachesItsInferenceHostAndThePackageProxy(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/opencode-implement/config.yaml")
-	for _, want := range []string{"'* opencode.ai/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
+	for _, want := range []string{"'* litellm.jorisjonkers.dev/**'", "'* packages.jorisjonkers.dev/**'", "- ."} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %q:\n%s", want, cfg)
 		}
@@ -312,7 +312,7 @@ func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
 
 func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
 	p := repoPolicy(t)
-	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "both", Routes: []string{"vibe-api", "free"}})
+	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "both", Routes: []string{"vibe-api", "local"}})
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	if n := strings.Count(cfg, "kind: gateway"); n != 1 {
 		t.Errorf("%d gateway providers, want 1:\n%s", n, cfg)
@@ -376,17 +376,24 @@ func TestBundlesFailWhenTheCoordinatorNamesAnUnknownRoute(t *testing.T) {
 	}
 }
 
-func TestAWorkerAccountsHostConfigReadsItsSecretFileAndHasNoAcpAgents(t *testing.T) {
+func TestAWorkerAccountsHostConfigReadsItsSecretFileAndUsesTheFleetsLaunchers(t *testing.T) {
 	p := repoPolicy(t)
 	host := policy.Host{Role: "laptop", Name: "lap", ToolsRoot: "/Users/omnigent/.local/share/mise"}
 	cfg := string(HostConfig(p, host, HostOptions{Launchers: "/l", SecretsDir: "/s"}))
 	if !strings.Contains(cfg, "auth_command: cat /s/"+p.Routes.GatewayCredential) {
 		t.Errorf("the gateway key is not read from the secret file:\n%s", cfg)
 	}
-	if strings.Contains(cfg, "acp:") || strings.Contains(cfg, "vibe-acp") || strings.Contains(cfg, "agent-kit-secret") {
-		t.Errorf("a worker account's config needs agent-kit:\n%s", cfg)
+	if strings.Contains(cfg, "agent-kit-secret") || !strings.Contains(cfg, "command: /l/vibe-acp") {
+		t.Errorf("a worker account's config needs agent-kit or lacks the Vibe launcher:\n%s", cfg)
 	}
 	if !strings.Contains(cfg, "command: /l/claude-personal") {
 		t.Errorf("the coordinator's launcher is missing:\n%s", cfg)
+	}
+}
+
+func TestAnOpenCodeGatewayRouteNamesItsModelUnderItsProvider(t *testing.T) {
+	r := policy.Route{DefaultModel: "m", Gateway: &policy.Gateway{ModelPrefix: "opencode-go/", Provider: "litellm-opencode-go"}}
+	if got := Model(r); got != "litellm-opencode-go/m" {
+		t.Fatal(got)
 	}
 }

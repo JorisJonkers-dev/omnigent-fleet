@@ -1,11 +1,11 @@
 #!/bin/sh
 # The host service's entry point, run as the worker account. The service definition (a launchd
-# daemon on macOS, written by hosts/bootstrap.sh; a systemd unit on NixOS, from nix-config) runs
+# daemon on macOS, written by hosts/setup.sh; a systemd unit on NixOS, from nix-config) runs
 # `omnigent-fleet-host host-service-entry --server URL`, and this script builds the session
 # environment at every start:
 #
 # - ~/.omnigent/worker.env: PATH with each pinned toolchain's bin directory first, and the
-#   toolchain variables (written by hosts/install.sh).
+#   toolchain variables (written by hosts/setup.sh).
 # - The package proxy settings (omnigent-fleet-proxy-env, beside this script), from the proxy key
 #   in the worker account. Read at start, never written into the service definition. Without the
 #   key, workers start without the proxy settings and a *-implement session cannot install.
@@ -13,7 +13,7 @@
 # Omnigent hands a session only an allowlist of the service's environment, so every other name
 # set here is listed in OMNIGENT_RUNNER_ENV_PASSTHROUGH.
 #
-# hosts/install.sh --apply copies this file and proxy-env.sh to ~/.local/bin. The gateway key is
+# hosts/setup.sh copies this file and proxy-env.sh to ~/.local/bin. The gateway key is
 # not read here: Omnigent's gateway provider reads the worker account's secret file itself.
 set -eu
 
@@ -24,7 +24,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 env_file="$HOME/.omnigent/worker.env"
 if [ -f "$env_file" ]; then
   set -a
-  # shellcheck disable=SC1090 # written by hosts/install.sh
+  # shellcheck disable=SC1090 # written by hosts/setup.sh
   . "$env_file"
   set +a
   # shellcheck disable=SC2046 # one variable name per word
@@ -35,5 +35,5 @@ if proxy_env; then
   # Bundler's mirror setting has a name the shell cannot export; env passes it.
   exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$proxy_basic/gem/" omnigent "$@"
 fi
-echo "omnigent-fleet-host: no package proxy key (hosts/bootstrap.sh copies it); workers start without the package proxy" >&2
+echo "omnigent-fleet-host: no package proxy key (hosts/setup.sh copies it); workers start without the package proxy" >&2
 exec omnigent "$@"

@@ -1,0 +1,29 @@
+#!/bin/sh
+# The worker account's gh. A fine-grained GitHub token reaches one resource owner, so the worker
+# holds one per owner (hosts/setup.sh writes them) and this picks the one for the repository a
+# command is about: the --repo/-R argument, else the origin remote of the current directory. It
+# then runs the real gh, the first on PATH outside this wrapper's directory, with that token.
+set -eu
+secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
+repo=''
+prev=''
+for arg in "$@"; do
+  case $prev in -R | --repo) repo=$arg ;; esac
+  case $arg in --repo=*) repo=${arg#--repo=} ;; esac
+  prev=$arg
+done
+[ -n "$repo" ] || repo=$(git remote get-url origin 2>/dev/null || true)
+owner=$(printf '%s\n' "$repo" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#/.*##')
+token_file="$secrets/GITHUB_TOKEN_$(printf '%s' "$owner" | tr 'a-z-' 'A-Z_')"
+[ -n "$owner" ] && [ -s "$token_file" ] || token_file="$secrets/GITHUB_TOKEN_JORISJONKERS_DEV"
+self_dir=$(cd "$(dirname "$0")" && pwd)
+real=''
+IFS=:
+for dir in $PATH; do
+  [ "$dir" != "$self_dir" ] && [ -x "$dir/gh" ] && { real="$dir/gh"; break; }
+done
+unset IFS
+[ -n "$real" ] || { echo "gh: the real gh is not on PATH; run hosts/setup.sh" >&2; exit 1; }
+GH_TOKEN=$(cat "$token_file")
+export GH_TOKEN
+exec "$real" "$@"
