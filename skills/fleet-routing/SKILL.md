@@ -8,6 +8,14 @@ description: Route a task to a fleet worker — which worker takes it, which mod
 One worker per task. Choose the model first, then start the worker with Omnigent's own tools.
 Never loop silently.
 
+Every role runs on every worker harness: `pi-*`, `opencode-*` and `vibe-*` each have a scout, a
+research worker, an implementer and a critic. Spread the work over them: several harnesses and
+models in parallel are the point of the fleet.
+
+Never start a fleet worker with Claude Code's Agent or Task tool. Those subagents run on Claude,
+whatever their name says. Fleet workers start only through `sys_session_send` or
+`sys_session_create`.
+
 ## Choose the role
 
 - Do it yourself when the task is small or needs your conversation context: a one-line fix, a
@@ -23,14 +31,23 @@ Never loop silently.
 ## Choose the model
 
 - Run `omnifleet resolve --role <role> --visibility <public|private|unknown>` before every
-  delegation. It reads the fleet's chains and the live models.dev catalog, and prints the JSON
-  of its choice: `profile` (the worker), `model`, `effort` and `vendor`.
+  delegation. It reads the fleet's chains, the live models.dev catalog and the gateway's model
+  list, and prints the JSON of its choice: `profile` (the worker), `model`, `effort` and `vendor`.
+- On a public repository the free pool comes first: every chain opens on `free-pi` (Pi) and then
+  `free` (OpenCode), at no cost. Private and unknown repositories skip both and start on the
+  subscriptions.
+- Pick the harness or route yourself when you want one: `--harness pi|opencode|vibe` takes only
+  that harness's rungs, `--route <id>` only that route's, for example
+  `omnifleet resolve --role research --visibility public --harness opencode`. Use this to run the
+  same role on several harnesses, or to keep a critic off the implementer's harness.
 - Name the repository's visibility on every call. `unknown` counts as `private`: both refuse a
   route that may keep the prompts.
 - Never name a model id from memory, from an earlier delegation, or from this file. Catalogs
   move; resolve again.
-- OpenCode and Pi workers list no models before they start, so `sys_list_models` is empty for
-  them. The model resolve chose is the one to pass.
+- A Pi worker may run any model of the free pool the host lists for Pi (`sys_list_models`
+  shows them for the `pi-*` workers): pass one of those as `model` to spread public work over
+  several free models. OpenCode workers list no models before they start; pass the model resolve
+  chose.
 
 ## Start the worker
 
@@ -41,7 +58,8 @@ Never loop silently.
   `sys_session_send` and its `session_id`. Close it with `sys_session_close` when done.
 - Heavy work (builds, integration tests, long implementation) goes to the desktop when it is
   online. Find the host id with `omnifleet hosts` and the worker's agent id (`fleet-<profile>`)
-  with `sys_agent_list`, then start it with `sys_session_create`: `agent_id`, `placement: host`,
+  with `omnigent agent list` in your shell (`sys_agent_list` does not list registered agents),
+  then start it with `sys_session_create`: `agent_id`, `placement: host`,
   `host_id`, an absolute `workspace` on that host, `model`, `reasoning_effort` and the brief as
   `message`. When the desktop is offline, run the work here and say so.
 

@@ -157,9 +157,10 @@ runs on the coordinator's own host.
 
 What the fleet adds is the routing: `omnifleet resolve` picks the worker and its model from
 `policy/chains.yaml` and the live catalog, and the coordinator's `fleet-routing` skill says when
-to delegate, how to brief a worker and how a critique stays on another vendor. OpenCode and Pi
-list no models before a session starts, so Omnigent's own `sys_list_models` cannot choose for
-them.
+to delegate, how to brief a worker and how a critique stays on another vendor. Public work
+starts on the free pool; `--harness` and `--route` let the coordinator run any role on any worker
+harness. Pi's models are listed in the host config, so `sys_list_models` offers them; OpenCode
+lists none before a session starts.
 
 ## Deferred
 

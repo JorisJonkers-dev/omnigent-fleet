@@ -260,6 +260,29 @@ func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	}
 }
 
+func TestAHostConfigBindsPiToEveryModelOfItsRoutes(t *testing.T) {
+	p := repoPolicy(t)
+	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	free, _ := p.Route("free-pi")
+	want := "inference:\n    harnesses:\n        pi:\n            default_model: free/" + free.DefaultModel + "\n            model_allowlist:\n"
+	if !strings.Contains(cfg, want) {
+		t.Fatalf("Pi is not bound to the gateway's models:\n%s", cfg)
+	}
+	for _, m := range free.Models {
+		if !strings.Contains(cfg, "                - free/"+m+"\n") {
+			t.Errorf("Pi may not be started on free/%s:\n%s", m, cfg)
+		}
+	}
+	// A model two Pi routes name is listed once.
+	p.Routes.Routes = append(p.Routes.Routes, free)
+	p.Routes.Routes[len(p.Routes.Routes)-1].ID = "free-pi-again"
+	p.Profiles.Profiles[0].Routes = append(p.Profiles.Profiles[0].Routes, "free-pi-again")
+	twice := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	if n := strings.Count(twice, "- free/"+free.DefaultModel+"\n"); n != 1 {
+		t.Errorf("free/%s listed %d times:\n%s", free.DefaultModel, n, twice)
+	}
+}
+
 func TestAHostConfigOmitsTheDefaultModelWhenTheFirstGatewayRouteNamesNone(t *testing.T) {
 	p := repoPolicy(t)
 	for i := range p.Routes.Routes {
@@ -268,7 +291,7 @@ func TestAHostConfigOmitsTheDefaultModelWhenTheFirstGatewayRouteNamesNone(t *tes
 		}
 	}
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	if strings.Contains(cfg, "glm-5.3-flash") || strings.Contains(cfg, "models:") {
+	if strings.Contains(cfg, "default: free/") || strings.Contains(cfg, "default_model") || strings.Contains(cfg, "    models:") {
 		t.Fatalf("the provider names a default model where the route names none:\n%s", cfg)
 	}
 	if !strings.Contains(cfg, "wire_api: chat") {
@@ -343,11 +366,18 @@ func TestTheCoordinatorDeclaresEveryWorkerAsAnOmnigentSubAgent(t *testing.T) {
 		dir := "bundles/supervisor/agents/" + pr.ID + "/"
 		sub, own := find(files, dir+"config.yaml"), find(files, "bundles/"+pr.ID+"/config.yaml")
 		// The sub-agent is the registered worker under its profile's name, and nothing else differs.
-		if sub != strings.Replace(own, "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1) || sub == own {
+		want := strings.Replace(own, "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1) + "instructions: " + SubAgentInstructions + "\n"
+		if sub != want {
 			t.Errorf("%sconfig.yaml is not the worker named %s:\n%s", dir, pr.ID, sub)
 		}
-		if find(files, dir+"AGENTS.md") != find(files, "bundles/"+pr.ID+"/AGENTS.md") {
-			t.Errorf("%sAGENTS.md differs from the worker's", dir)
+		// The worker's instructions, in a file Claude Code does not take for a Claude subagent.
+		if find(files, dir+SubAgentInstructions) != find(files, "bundles/"+pr.ID+"/AGENTS.md") {
+			t.Errorf("%s%s differs from the worker's AGENTS.md", dir, SubAgentInstructions)
+		}
+		for _, f := range files {
+			if strings.HasPrefix(f.Path, "bundles/supervisor/agents/") && strings.HasSuffix(f.Path, ".md") {
+				t.Errorf("%s is a Markdown file Claude Code would run as a Claude subagent", f.Path)
+			}
 		}
 	}
 	if worker := find(files, "bundles/pi-implement/config.yaml"); strings.Contains(worker, "agents:") {

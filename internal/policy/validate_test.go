@@ -91,6 +91,7 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a native route without its block", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Native = nil }, "a native route has"},
 		{"a native route with a gateway block", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Gateway = &Gateway{} }, "a native route has"},
 		{"a native route on an undeclared endpoint", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Native.Endpoint = "nope" }, "is not declared"},
+		{"a native Pi route", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Harness = "pi" }, "a Pi route goes through the gateway"},
 		{"a coordinator without a launcher", func(p *Policy, _ *Inventory) { p.Routes.Routes[4].Native.Launcher = "" }, "names no launcher"},
 		{"a Vibe route without a launcher", func(p *Policy, _ *Inventory) {
 			p.Routes.Routes[4].Harness, p.Routes.Routes[4].Native.Launcher = "acp:vibe", ""

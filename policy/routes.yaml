@@ -103,7 +103,10 @@ routes:
     pricing: free
     path: gateway
     gateway: { model_prefix: free/ }
-    models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
+    # The models a Pi worker may be started on: the host config lists them for Pi, so they show in
+    # the model picker and in sys_list_models. Each is served by at least two free providers, or
+    # is a coder worth keeping; the gateway serves many more under free/.
+    models: [glm-5.3-flash, deepseek-v4.1-flash, minimax-m3.1-flash, qwen3.8-27b, qwen3.8-flash, gpt-oss-120b, gemma-4-31b-it, nemotron-3-ultra-550b-a55b, glm-4.7-flash, glm-5.3, mistral-large-4, kimi-k3.1-pro, deepseek-v4-pro, gemini-3.6-flash, grok-4.7, gpt-5-mini]
     default_model: glm-5.3-flash
     # Free providers may keep prompts; Pi's key (LITELLM_OMNIGENT_KEY) holds the free group alone.
     data_scope: public

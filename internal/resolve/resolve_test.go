@@ -240,6 +240,36 @@ func TestResolveWalksTheChainUntilAModelIsUsable(t *testing.T) {
 			},
 		},
 		{
+			name: "a route asked for takes only its own rungs",
+			in:   Input{Role: "scout", Route: "free"},
+			cat:  both(),
+			want: Choice{
+				Route: "free", Harness: "pi", Profile: "pi-scout", Model: "free/hy4-flash-free", Vendor: "hy",
+				Skipped: []string{"go: not route free", "api: not route free"},
+			},
+		},
+		{
+			name: "a harness asked for takes only the rungs its workers run",
+			in:   Input{Role: "scout", Harness: "pi"},
+			cat:  both(),
+			want: Choice{
+				Route: "api", Harness: "pi", Profile: "pi-scout", Model: "api/mistral-medium-11", Vendor: "mistral",
+				Skipped: []string{"go: not harness pi"},
+			},
+		},
+		{
+			name:    "a route the policy does not declare is refused",
+			in:      Input{Role: "scout", Route: "nowhere"},
+			cat:     both(),
+			wantErr: `no route "nowhere"`,
+		},
+		{
+			name:    "a worker harness the fleet does not run is refused",
+			in:      Input{Role: "scout", Harness: "cursor"},
+			cat:     both(),
+			wantErr: `no worker harness "cursor"`,
+		},
+		{
 			name: "a native route without a provider is read from the models it declares, by its own name",
 			in:   Input{Role: "plan"},
 			cat:  Catalogs{},
