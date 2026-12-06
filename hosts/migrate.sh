@@ -21,7 +21,8 @@
 # home moves once: a marker in the worker's secrets directory makes a later run skip it, so the
 # copy never overwrites what the worker has written since.
 #
-# Uses from setup.sh: as_worker, worker_home, secrets, check, ok, did, would, note, miss.
+# Uses from setup.sh: as_worker, worker_home, secrets, check, token_owners, ok, did, would, note,
+# miss.
 # shellcheck disable=SC2154,SC2016 # those come from setup.sh; quoted code expands elsewhere
 
 employer_domain=${FLEET_EMPLOYER_DOMAIN:-nedap.com}
@@ -239,6 +240,98 @@ need() {
   return 1
 }
 
+# ---- repositories ----------------------------------------------------------------------------
+# The owner's clones under ~/Projects/<owner> for each owner in $token_owners, into the worker's
+# ~/Projects/<owner>: .git, the tracked files and the untracked ones git does not ignore, without
+# build output or caches. A worktree moves only when it holds work: changes not committed, or
+# commits on no remote. It is added again to the worker's copy of its repository, on its branch,
+# with its changed files on top. A clone or worktree the worker has already is left alone.
+
+repo_skip='node_modules|target|.gradle|build|dist|out|.venv|venv|__pycache__|.pytest_cache|.mypy_cache|.ruff_cache|.next|.nuxt|.output|.turbo|.parcel-cache|coverage|.cache|.terraform|.direnv|result|.idea|.vscode'
+
+# repo_files DIR GIT: NUL-separated paths under DIR to copy, .git first when GIT is "with-git".
+repo_files() {
+  python3 - "$1" "$2" "$repo_skip" <<'PY'
+import os, subprocess, sys
+root, with_git, skip = sys.argv[1], sys.argv[2] == "with-git", set(sys.argv[3].split("|"))
+out = sys.stdout.buffer
+def git(*a):
+    return [p for p in subprocess.run(["git", "-C", root, *a], capture_output=True, check=True).stdout.split(b"\0") if p]
+if with_git:
+    for base, dirs, files in os.walk(os.path.join(root, ".git")):
+        rel = os.path.relpath(base, root)
+        out.write(rel.encode() + b"\0")
+        for f in files:
+            out.write(os.path.join(rel, f).encode() + b"\0")
+for p in git("ls-files", "-z"):
+    if os.path.lexists(os.path.join(root.encode(), p)) and not os.path.isdir(os.path.join(root.encode(), p)):
+        out.write(p + b"\0")
+for p in git("ls-files", "-oz", "--exclude-standard"):
+    if not skip.intersection(p.decode(errors="replace").split("/")):
+        out.write(p + b"\0")
+PY
+}
+
+# copy_tree SRC DEST GIT: those files of SRC into DEST in the worker's account.
+copy_tree() {
+  # shellcheck disable=SC2016 # expanded by the worker's shell
+  repo_files "$1" "$3" | tar -C "$1" --null --no-recursion -T - -cf - 2>/dev/null |
+    as_worker sh -c 'mkdir -p "$1" && tar -C "$1" -xf -' _ "$2"
+}
+
+in_progress() {
+  [ -n "$(git -C "$1" status --porcelain 2>/dev/null | head -n 1)" ] && return 0
+  [ "$(git -C "$1" rev-list --count HEAD --not --remotes 2>/dev/null || echo 0)" -gt 0 ]
+}
+
+migrate_repos() {
+  copied=0 kept=0 wt_copied=0 wt_clean=0
+  for owner in $token_owners; do
+    for src in "$HOME/Projects/$owner"/*/; do
+      src=${src%/}
+      [ -d "$src/.git" ] || continue
+      name=$(basename "$src")
+      dest="$worker_home/Projects/$owner/$name"
+      if as_worker test -e "$dest/.git"; then kept=$((kept + 1)); continue; fi
+      copied=$((copied + 1))
+      [ "$check" = true ] && continue
+      copy_tree "$src" "$dest" with-git || miss "copy of $owner/$name" "run this again"
+    done
+  done
+  for owner in $token_owners; do
+    for wt in "$HOME/Projects/$owner/worktrees"/*/*/; do
+      wt=${wt%/}
+      [ -e "$wt/.git" ] || continue
+      if ! in_progress "$wt"; then wt_clean=$((wt_clean + 1)); continue; fi
+      common=$(cd "$wt" && cd "$(git rev-parse --git-common-dir)/.." && pwd) || continue
+      case $common in "$HOME/Projects/$owner/"*) ;; *) continue ;; esac
+      repo="$worker_home/Projects/$owner/${common##*/}"
+      dest="$worker_home/Projects/$owner/worktrees/${wt#"$HOME/Projects/$owner/worktrees/"}"
+      if as_worker test -e "$dest"; then continue; fi
+      wt_copied=$((wt_copied + 1))
+      [ "$check" = true ] && continue
+      branch=$(git -C "$wt" symbolic-ref -q --short HEAD || true)
+      sha=$(git -C "$wt" rev-parse HEAD)
+      # The copied repository still lists the owner's worktrees, which the worker cannot reach.
+      as_worker git -C "$repo" worktree prune 2>/dev/null || true
+      if ! { [ -n "$branch" ] && as_worker git -C "$repo" worktree add --force --quiet "$dest" "$branch" >/dev/null 2>&1; } &&
+        ! as_worker git -C "$repo" worktree add --quiet --detach "$dest" "$sha" >/dev/null 2>&1; then
+        miss "worktree ${dest#"$worker_home/"}" "its repository was not copied; run this again"
+        continue
+      fi
+      copy_tree "$wt" "$dest" without-git
+      # Files deleted in the owner's worktree go in the worker's too.
+      # shellcheck disable=SC2016 # expanded by the worker's shell
+      git -C "$wt" ls-files -dz | as_worker sh -c 'cd "$1" && xargs -0 rm -f --' _ "$dest"
+    done
+  done
+  if [ "$check" = true ]; then
+    would "repositories: $copied to copy ($kept there already); worktrees with work: $wt_copied to copy ($wt_clean clean, left behind)"
+  else
+    did "repositories: $copied copied ($kept there already); worktrees with work: $wt_copied copied ($wt_clean clean, left behind)"
+  fi
+}
+
 migrate_history() {
   for tool in rsync:rsync sqlite3:sqlite python3:python3 perl:perl; do
     need "${tool%%:*}" "${tool#*:}" || return 0
@@ -252,4 +345,5 @@ migrate_history() {
   migrate_opencode
   migrate_pi
   migrate_vibe
+  migrate_repos
 }

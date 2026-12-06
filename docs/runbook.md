@@ -82,6 +82,12 @@ uses sudo for the steps that need it.
    to the worker's home so a session resumes in the worker's clone. No credential moves: Claude's
    settings lose `env`, hooks and helpers, OpenCode its account and credential rows, and no Claude,
    Codex, Pi or Vibe sign-in is read beyond the address.
+   The owner's clones under `~/Projects/<owner>` (each owner in `FLEET_TOKEN_OWNERS`) are copied
+   into the worker's `~/Projects/<owner>`: `.git`, the tracked files and the untracked files git
+   does not ignore, without build output or caches (`node_modules`, `target`, `.gradle`, `.venv`
+   and the like). A worktree is copied only when it holds work, changes not committed or commits
+   on no remote: it is added again to the worker's copy of its repository, on its branch, with
+   its changed files on top. A clone or worktree the worker has already is left alone.
 6. **service:** the host service as the worker, at boot, with nobody logged in: a launchd daemon
    on macOS (`/Library/LaunchDaemons/dev.jorisjonkers.omnigent-worker.plist`), the
    `omnigent-host` unit on NixOS.
