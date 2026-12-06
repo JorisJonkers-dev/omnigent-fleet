@@ -279,6 +279,22 @@ copy_tree() {
     as_worker sh -c 'mkdir -p "$1" && tar -C "$1" -xf -' _ "$2"
 }
 
+# copy_repo SRC DEST: a clone, staged next to DEST and moved into place whole, so an interrupted
+# run leaves no half copy that a later run would take for done.
+copy_repo() {
+  # shellcheck disable=SC2016 # expanded by the worker's shell
+  as_worker sh -c 'rm -rf "$1.partial"' _ "$2" &&
+    copy_tree "$1" "$2.partial" with-git &&
+    as_worker sh -c '{ [ ! -d "$2" ] || rmdir "$2"; } && mv "$1.partial" "$2"' _ "$2" "$2"
+}
+
+# owner_repos OWNER: the clones under ~/Projects/OWNER, nested ones too (as _local/<group>/<repo>),
+# parents first; not worktrees, and nothing under build output.
+owner_repos() {
+  find "$HOME/Projects/$1" -mindepth 2 -maxdepth 4 \( -path "$HOME/Projects/$1/worktrees" -o -name node_modules -o -name target -o -name .venv \) -prune \
+    -o -type d -name .git -print 2>/dev/null | sed 's#/\.git$##' | sort
+}
+
 in_progress() {
   [ -n "$(git -C "$1" status --porcelain 2>/dev/null | head -n 1)" ] && return 0
   [ "$(git -C "$1" rev-list --count HEAD --not --remotes 2>/dev/null || echo 0)" -gt 0 ]
@@ -287,15 +303,12 @@ in_progress() {
 migrate_repos() {
   copied=0 kept=0 wt_copied=0 wt_clean=0
   for owner in $token_owners; do
-    for src in "$HOME/Projects/$owner"/*/; do
-      src=${src%/}
-      [ -d "$src/.git" ] || continue
-      name=$(basename "$src")
-      dest="$worker_home/Projects/$owner/$name"
+    for src in $(owner_repos "$owner"); do
+      dest="$worker_home/${src#"$HOME/"}"
       if as_worker test -e "$dest/.git"; then kept=$((kept + 1)); continue; fi
       copied=$((copied + 1))
       [ "$check" = true ] && continue
-      copy_tree "$src" "$dest" with-git || miss "copy of $owner/$name" "run this again"
+      copy_repo "$src" "$dest" || miss "copy of ${src#"$HOME/"}" "run this again"
     done
   done
   for owner in $token_owners; do
@@ -305,16 +318,18 @@ migrate_repos() {
       if ! in_progress "$wt"; then wt_clean=$((wt_clean + 1)); continue; fi
       common=$(cd "$wt" && cd "$(git rev-parse --git-common-dir)/.." && pwd) || continue
       case $common in "$HOME/Projects/$owner/"*) ;; *) continue ;; esac
-      repo="$worker_home/Projects/$owner/${common##*/}"
-      dest="$worker_home/Projects/$owner/worktrees/${wt#"$HOME/Projects/$owner/worktrees/"}"
-      if as_worker test -e "$dest"; then continue; fi
+      repo="$worker_home/${common#"$HOME/"}"
+      dest="$worker_home/${wt#"$HOME/"}"
+      # Done once listed; a worktree there but not listed was interrupted and is finished now.
+      if as_worker grep -qxF "$dest" "$secrets/migrated-worktrees" 2>/dev/null; then continue; fi
       wt_copied=$((wt_copied + 1))
       [ "$check" = true ] && continue
       branch=$(git -C "$wt" symbolic-ref -q --short HEAD || true)
       sha=$(git -C "$wt" rev-parse HEAD)
       # The copied repository still lists the owner's worktrees, which the worker cannot reach.
       as_worker git -C "$repo" worktree prune 2>/dev/null || true
-      if ! { [ -n "$branch" ] && as_worker git -C "$repo" worktree add --force --quiet "$dest" "$branch" >/dev/null 2>&1; } &&
+      if as_worker test -e "$dest/.git"; then :
+      elif ! { [ -n "$branch" ] && as_worker git -C "$repo" worktree add --force --quiet "$dest" "$branch" >/dev/null 2>&1; } &&
         ! as_worker git -C "$repo" worktree add --quiet --detach "$dest" "$sha" >/dev/null 2>&1; then
         miss "worktree ${dest#"$worker_home/"}" "its repository was not copied; run this again"
         continue
@@ -322,7 +337,10 @@ migrate_repos() {
       copy_tree "$wt" "$dest" without-git
       # Files deleted in the owner's worktree go in the worker's too.
       # shellcheck disable=SC2016 # expanded by the worker's shell
-      git -C "$wt" ls-files -dz | as_worker sh -c 'cd "$1" && xargs -0 rm -f --' _ "$dest"
+      # A deleted submodule is a directory.
+      git -C "$wt" ls-files -dz | as_worker sh -c 'cd "$1" && xargs -0 rm -rf --' _ "$dest" || true
+      # shellcheck disable=SC2016 # expanded by the worker's shell
+      as_worker sh -c 'printf "%s\n" "$1" >> "$2"' _ "$dest" "$secrets/migrated-worktrees"
     done
   done
   if [ "$check" = true ]; then
