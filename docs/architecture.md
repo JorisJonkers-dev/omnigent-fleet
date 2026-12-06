@@ -71,11 +71,12 @@ The routes and their harnesses follow the owner's rules:
 | Route | Harness | Why there |
 |---|---|---|
 | `claude` | Claude Code | The worker's one Claude, on the personal subscription's sign-in; no API key |
-| `vibe` | Vibe over ACP | Both plans; the gateway balances them and moves to the other when one is spent |
+| `vibe` | Vibe over ACP | Both plans; the gateway balances them and moves to the other when one is spent, then, last, to both Mistral API allowances |
 | `opencode-go`, `opencode-go-free` | OpenCode, through the gateway | The Go plan is served only to OpenCode |
 | `free` | OpenCode, through the gateway | The general free pool, with Zen's free models; public work only, on its own key |
 | `opencode-zen` | OpenCode | Disabled: it needs OpenCode's own sign-in, and the free pool covers it |
-| `vibe-api` | Pi | Both Mistral API allowances, balanced the same way; not tied to a client |
+| `free-pi` | Pi, through the gateway | The general free pool, public work only, on Pi's own key |
+| `vibe-api` | Pi | Disabled: Pi holds one key, now the free pool's; the API allowances are the `vibe` route's last fallback |
 | `local` | Pi | Disabled: the desktop's GPU model server is gone |
 
 Codex is signed in to the owner's personal account in the worker account; no route uses it yet.
@@ -93,7 +94,7 @@ bundle per pair. The only declared profile is the coordinator, `supervisor`.
 | `implement` | write-assigned | packages | A scoped change with named paths and checks |
 | `critique` | read-only | web | An independent review of a diff against its spec |
 
-Worker harnesses: `pi` (the `vibe-api` and `free` routes), `opencode` (`opencode-zen` and
+Worker harnesses: `pi` (the `free-pi` route), `opencode` (`opencode-zen` and
 `opencode-go`) and `vibe`. That gives 12 worker bundles, from `pi-scout` to `vibe-critique`. A
 profile's routes are its harness's routes that are not disabled. No profile pins a model: the
 bundle names only the harness and the sandbox shape, and the coordinator chooses a model, per task.
@@ -133,8 +134,9 @@ cache, because a cache one worker writes is code another worker runs: Cargo and 
 configuration and binaries from their homes. The cost is slower first builds.
 
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
-`vibe-api` access group: a Pi worker cannot reach a free model, whatever its prompt says. The
-fleet's free rungs run on OpenCode with the public-only `LITELLM_OMNIGENT_FREE_KEY`. The package proxy key reaches workers as an environment
+public-only `free` access group: a Pi worker reaches no billed model, whatever its prompt says, and
+the coordinator never sends it private work. Omnigent gives a harness one provider per host, so Pi
+cannot hold a second, private key. OpenCode's free rungs use `LITELLM_OMNIGENT_FREE_KEY`, also public-only. The package proxy key reaches workers as an environment
 value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
 into the service definition; it grants reads of public packages only.
 

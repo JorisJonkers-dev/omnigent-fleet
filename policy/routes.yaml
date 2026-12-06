@@ -25,7 +25,7 @@ endpoints:
   mistral: https://api.mistral.ai
 
 # Pi's gateway credential, under this name in the worker's secrets. A key cannot tell which client
-# calls it, so every harness has its own: Pi this one (the Mistral API groups), OpenCode the keys
+# calls it, so every harness has its own: Pi this one (the free group, public work only), OpenCode the keys
 # its routes name, and the Vibe launcher LITELLM_OMNIGENT_VIBE_KEY (the plan accounts). Each is
 # minted by agent-kit (registry/estate-tooling.yaml, agents omnigent*) and copied by setup.sh.
 gateway_credential: LITELLM_OMNIGENT_KEY
@@ -75,7 +75,11 @@ routes:
     models: [mistral-medium, codestral, glm-5.3-flash, deepseek-v4.1-flash, mistral-large-4, magistral-medium]
     default_model: mistral-medium
     data_scope: any
-    status: unverified
+    # Disabled (owner, 2026-12-06): Omnigent gives a harness one provider per host, so Pi holds one
+    # key, and that key is now the free pool's (route `free-pi`). The two API allowances are the
+    # last fallback of the `vibe` route instead: the gateway falls from vibe/<model> to
+    # vibe-api/<model> once both plans are spent (litellm#425).
+    status: disabled
     legacy: { harness: opencode, selection: "model-gateway step vibe-api (accounts vibe-study-api, then vibe-api)" }
 
   - id: free
@@ -88,6 +92,20 @@ routes:
     models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
     default_model: glm-5.3-flash
     # Free providers may keep prompts.
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "model-gateway step free-proxy" }
+
+  - id: free-pi
+    description: The general free pool on Pi, public work only; the same pool as `free`, on Pi's own key.
+    harness: pi
+    entitlement: free
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: free/ }
+    models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
+    default_model: glm-5.3-flash
+    # Free providers may keep prompts; Pi's key (LITELLM_OMNIGENT_KEY) holds the free group alone.
     data_scope: public
     status: unverified
     legacy: { harness: opencode, selection: "model-gateway step free-proxy" }

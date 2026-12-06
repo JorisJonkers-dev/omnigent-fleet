@@ -195,6 +195,13 @@ func modelID(r policy.Route, id string) string {
 	if r.Gateway != nil {
 		return r.Gateway.ModelPrefix + id
 	}
+	if r.Native.Provider == "" {
+		for _, m := range r.Models {
+			if m[strings.LastIndex(m, "/")+1:] == id {
+				return m
+			}
+		}
+	}
 	return r.Native.Provider + "/" + id
 }
 
@@ -285,6 +292,14 @@ func (c catalogs) ids(r policy.Route) ([]string, bool) {
 		return strip(c.gateway, r.Gateway.ModelPrefix), true
 	case r.Native != nil && r.Native.Provider != "" && c.providers != nil:
 		return c.providers[r.Native.Provider], true
+	case r.Native != nil && r.Native.Provider == "" && len(r.Models) > 0:
+		// A client with its own provider and no public catalog (Vibe over ACP): the models the
+		// route declares, by the name after the client's provider.
+		var out []string
+		for _, m := range r.Models {
+			out = append(out, m[strings.LastIndex(m, "/")+1:])
+		}
+		return out, true
 	}
 	return nil, false
 }
