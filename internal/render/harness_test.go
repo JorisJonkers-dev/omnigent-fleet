@@ -55,3 +55,25 @@ func TestAWorkersVibeHomeNamesTheGatewayAndTheKeyVariable(t *testing.T) {
 		t.Error("a route without a default names no active model")
 	}
 }
+
+func TestOnlyEnabledGatewayRoutesReachAWorkersHarnessConfigs(t *testing.T) {
+	p := repoPolicy(t)
+	gogo, _ := p.Route("opencode-go")
+	vibe, _ := p.Route("vibe")
+	offGo := gogo
+	offGo.Status, offGo.Gateway = "disabled", &policy.Gateway{ModelPrefix: "x/", Provider: "litellm-off", Credential: "C"}
+	noNative, ownSignIn, offVibe, second := vibe, vibe, vibe, vibe
+	noNative.Native = nil
+	ownSignIn.Native = &policy.Native{Endpoint: "mistral", Launcher: "l"}
+	offVibe.Status = "disabled"
+	offVibe.Models = []string{"off-provider/m"}
+	second.Models, second.DefaultModel = []string{"other/m"}, "other/m"
+	p.Routes.Routes = []policy.Route{offGo, noNative, ownSignIn, offVibe, vibe, second}
+	if strings.Contains(string(OpenCodeConfig(p, nil, "/s")), "litellm-off") {
+		t.Error("a disabled route got an OpenCode provider")
+	}
+	cfg := string(VibeConfig(p))
+	if strings.Count(cfg, "active_model") != 1 || strings.Contains(cfg, "off-provider") || strings.Count(cfg, "[[providers]]") != 2 {
+		t.Errorf("vibe config:\n%s", cfg)
+	}
+}
