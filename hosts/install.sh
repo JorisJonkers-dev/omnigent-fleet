@@ -127,17 +127,32 @@ OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
   fi
 fi
 
-# The environment the host service must start with: every worker session inherits the mise shims,
-# so it runs the pinned toolchains and keeps its build caches in its own session home.
+# The environment the host service must start with. A mise shim resolves a tool from the mise.toml
+# of the directory it runs in, and a worker runs in its own workspace, where no mise.toml pins
+# these tools: there a shim fails ("No version is set"), and Omnigent reads a harness that fails
+# to report its version as too old. So PATH names each pinned tool's bin directory itself, and
+# the toolchain variables mise would set come along. MISE_CEILING_PATHS keeps this repository's own
+# mise.toml (its build tools) out. A worker keeps its build caches in its own session home.
 tools_root=$(printf '%s\n' "$config" | awk '/read_paths:/ { g = 1; next } g && $1 == "-" { sub(/^[[:space:]]*-[[:space:]]*/, ""); sub(/^["'"'"']/, ""); sub(/["'"'"']$/, ""); print; exit }')
 [ -n "$tools_root" ] || { echo "install.sh: the rendered host config names no tools_root" >&2; exit 2; }
 
-worker_env="# The environment the host service starts every worker session with: the mise shims
-# first on PATH, so each session runs the pinned toolchains and keeps its build caches in its own
-# session home. Neither systemd's EnvironmentFile nor launchd expands variables, so PATH is
-# written out in full. The package proxy settings are not here: omnigent-fleet-host adds them at
-# service start, from agent-kit's package token file.
-PATH=$tools_root/shims:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin$opencode_skip"
+tool_path=''
+tool_vars=''
+if command -v mise >/dev/null 2>&1; then
+  tool_path=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tool_path=''
+  # GOBIN and CARGO_HOME would point installs and caches into the shared toolchains; left out.
+  tool_vars=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" env 2>/dev/null |
+    grep -E '^export (GOROOT|JAVA_HOME|RUSTUP_HOME|RUSTUP_TOOLCHAIN)=' | sed 's/^export //' | tr -d "'\"") || tool_vars=''
+fi
+[ -n "$tool_path" ] || need "the worker toolchains' bin directories" "mise --cd \"$here/workers\" install"
+
+worker_env="# The environment the host service starts every worker session with: each pinned toolchain's
+# bin directory first on PATH (hosts/workers/mise.toml), and the toolchain variables. Neither
+# systemd's EnvironmentFile nor launchd expands variables, so PATH is written out in full. The
+# package proxy settings are not here: omnigent-fleet-host adds them at service start, from
+# agent-kit's package token file.
+PATH=$tool_path:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+$tool_vars}$opencode_skip"
 
 # The host service's entry point, on PATH: hosts/bootstrap.sh enables the service through it.
 wrapper="$HOME/.local/bin/omnigent-fleet-host"
