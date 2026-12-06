@@ -234,8 +234,8 @@ func TestHostConfigPrintsARoleAndRefusesWhatItCannotRender(t *testing.T) {
 		t.Fatal(h.out.String())
 	}
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l", "--secrets-dir", "/s")
-	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/LITELLM_OMNIGENT_KEY") || strings.Contains(out, "acp:") || strings.Contains(out, "vibe-acp") {
-		t.Fatalf("a worker account's config reads the secret store or names ACP agents:\n%s", out)
+	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/LITELLM_OMNIGENT_KEY") || strings.Contains(out, "agent-kit-secret") {
+		t.Fatalf("a worker account's config reads the secret store:\n%s", out)
 	}
 	h.expectErr("needs --inventory", "host-config", "--policy", policyDir, "--role", "laptop")
 	h.expectErr(`no host with role "tablet"`, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "tablet")

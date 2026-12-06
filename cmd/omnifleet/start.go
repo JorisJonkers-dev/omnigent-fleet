@@ -266,8 +266,8 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 	var c common
 	fs := newFlags("host-config", e, &c)
 	role := fs.String("role", "", "host role in the inventory")
-	launchers := fs.String("launchers", "", "absolute directory of agent-kit's launchers on the host, e.g. /home/<worker>/.local/bin")
-	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store; leaves out the ACP agents, which need agent-kit")
+	launchers := fs.String("launchers", "", "absolute directory of the client launchers on the host, e.g. /home/<worker>/.local/bin")
+	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
