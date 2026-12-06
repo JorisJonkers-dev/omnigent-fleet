@@ -54,9 +54,11 @@ os=$(uname -s)
 step() { printf '\n== %s\n' "$1"; }
 fail() { echo "bootstrap.sh: $1" >&2; exit 1; }
 
-# as_worker CMD...: run a command as the worker, in its home, with its own PATH and no environment
-# of the owner's.
+# as_worker CMD...: run a command as the worker, with its own PATH and no environment of the
+# owner's. It starts in /: sudo keeps the working directory, and the owner's, under a home closed
+# to the worker, would fail every command that looks at it.
 as_worker() {
+  cd /
   sudo -u "$worker" -H env -i HOME="$worker_home" USER="$worker" LOGNAME="$worker" SHELL=/bin/sh \
     PATH="$worker_home/.local/bin:/opt/homebrew/bin:/etc/profiles/per-user/$worker/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" \
     LANG="${LANG:-C.UTF-8}" OMNIFLEET_OMNIGENT_FROM_PYPI="${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" "$@"
@@ -96,7 +98,7 @@ if ! id "$worker" >/dev/null 2>&1; then
   sudo dscl . create "/Users/$worker" IsHidden 1
   sudo createhomedir -c -u "$worker" >/dev/null
 fi
-worker_home=$(sudo -u "$worker" -H sh -c 'echo "$HOME"')
+worker_home=$(cd / && sudo -u "$worker" -H sh -c 'echo "$HOME"')
 [ -d "$worker_home" ] || fail "the $worker account has no home at $worker_home"
 if [ "$os" = Darwin ]; then
   ! dseditgroup -o checkmember -m "$worker" admin >/dev/null 2>&1 || fail "$worker is an administrator; remove it from the admin group"
