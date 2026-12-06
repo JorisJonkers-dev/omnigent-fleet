@@ -30,11 +30,16 @@ sh hosts/bootstrap.sh --role desktop --inventory "$inv"
 `hosts/bootstrap.sh` runs every step below and stops at the first one it cannot finish, with the
 fix. Each step checks first, so re-run it after a fix:
 
-1. mise, installed when missing.
+1. mise, installed when missing and upgraded when older than `MISE_MIN` in `hosts/versions.env`
+   (an older Homebrew build cannot verify GitHub's release attestations).
 2. agent-kit setup (`installer/setup-workstation.sh` in your agent-kit clone, pulled first), then
    `hosts/secrets.sh` to check what it provisioned.
-3. `hosts/install.sh --apply`: the pinned clients, the toolchains, `~/.omnigent/config.yaml` and
-   `~/.omnigent/worker.env`.
+3. `hosts/install.sh --apply`: installs the `omnigent` client (`uv tool install`), the worker
+   toolchains with Pi (`hosts/workers/mise.toml`, retried up to three times), and writes
+   `~/.omnigent/config.yaml` and `~/.omnigent/worker.env`. Both files are generated: one with other
+   content is replaced and kept as `*.bak`. OpenCode is agent-kit's Homebrew OpenCode 2; one newer
+   than Omnigent's tested range (<2.1.0) runs with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1` in
+   `worker.env`.
 4. `omnigent login`, in the browser.
 5. `omnigent host enable`, through `omnigent-fleet-host`.
 6. Both checks again, and the host list.
@@ -123,9 +128,10 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 
 - **Server:** Renovate bumps the tag and digest in `Dockerfile` together. Merge, release, and
   check `/health` and the version in the UI. Sessions on connected hosts reconnect on their own.
-- **Host clients:** bump `hosts/versions.env` in the same change as the server, then on each host
-  run the fix lines `install.sh` prints, and `omnigent host enable --server …` again to restart
-  the service.
+- **Host clients:** bump `OMNIGENT_VERSION` in `hosts/versions.env` in the same change as the
+  server, then run `hosts/bootstrap.sh` again on each host. The package proxy serves a release
+  7 days after it is published; until then `OMNIFLEET_OMNIGENT_FROM_PYPI=1 sh hosts/bootstrap.sh …`
+  installs the pinned client from pypi.org.
 
 ## 7. Rotate a credential
 
@@ -157,6 +163,6 @@ Project back to an earlier release with the estate rollback procedure.
 | `plan` says `offline` | `omnigent host status` on the host; the service's log (`journalctl --user -u omnigent-host` or `~/Library/Logs`) |
 | `plan` says `not registered with the server yet` | The inventory's `host_id` is empty; see section 2 |
 | A Pi session fails on its first call | `agent-kit-secret get LITELLM_OMNIGENT_KEY >/dev/null` |
-| An OpenCode session refuses to start | The installed OpenCode is outside the range in `hosts/versions.env` |
+| An OpenCode session refuses to start | `~/.omnigent/worker.env` lacks `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1` for an OpenCode above 2.0.x, or OpenCode is 3.x |
 | `drift` lists a bundle | Register it again (section 3) |
 | Sign-in loops | The redirect URI in auth-api must be exactly `https://omnigent.jorisjonkers.dev/auth/callback` |
