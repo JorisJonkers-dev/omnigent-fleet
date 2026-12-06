@@ -255,6 +255,12 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
     else mkdir -p "$bin" && cp "$src" "$dst" && chmod 755 "$dst" && did "$dst"; fi
   done
   config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets")
+  # The host writes its identity (host: host_id, name) into this file on its first start. Keep
+  # it: without it the next start mints a new host, and the server forgets sessions bound to
+  # the old one ("host not found").
+  host_block=$(awk '/^host:/ { keep = 1; print; next } keep && /^[^[:space:]]/ { keep = 0 } keep' "$HOME/.omnigent/config.yaml" 2>/dev/null || true)
+  [ -z "$host_block" ] || config="$config
+$host_block"
   put "$HOME/.omnigent/config.yaml" "$config" "Omnigent's host config"
   opencode_cfg=$(omnifleet harness-config --harness opencode --secrets-dir "$secrets") || opencode_cfg=''
   if [ -n "$opencode_cfg" ]; then
