@@ -167,14 +167,15 @@ print((emp or rows or [""])[0])' "$db" "$employer_domain" 2>/dev/null || true)
   if [ "$check" = true ]; then would "OpenCode: $sessions sessions"; return; fi
   out="$stage/.local/share/opencode"
   mkdir -p "$out"
-  sqlite3 "$db" ".backup '$out/opencode.db'"
-  # No sign-ins and no machine key; then every path to the worker's home.
-  {
-    echo "PRAGMA foreign_keys = ON;"
-    echo "DELETE FROM credential; DELETE FROM account_state; DELETE FROM account; DELETE FROM control_account; DELETE FROM machine;"
-    sqlite3 "$out/opencode.db" "SELECT 'UPDATE \"' || m.name || '\" SET \"' || c.name || '\" = replace(\"' || c.name || '\", ''$HOME/'', ''$worker_home/'') WHERE typeof(\"' || c.name || '\") = ''text'' AND instr(\"' || c.name || '\", ''$HOME/'') > 0;' FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'"
-    echo "VACUUM;"
-  } | sqlite3 "$out/opencode.db" || { miss "OpenCode: the copy could not be cleaned" "report it; nothing was copied"; return; }
+  sqlite3 "$db" ".timeout 10000" ".backup '$out/opencode.db'" ||
+    { miss "OpenCode: its database could not be copied" "close OpenCode and run this again"; return; }
+  # No sign-ins and no machine key; then every path to the worker's home. The path updates are
+  # written out first: a reader of the copy still open while the cleaning runs locks it.
+  fix_paths=$(sqlite3 "$out/opencode.db" "SELECT 'UPDATE \"' || m.name || '\" SET \"' || c.name || '\" = replace(\"' || c.name || '\", ''$HOME/'', ''$worker_home/'') WHERE typeof(\"' || c.name || '\") = ''text'' AND instr(\"' || c.name || '\", ''$HOME/'') > 0;' FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'") ||
+    { miss "OpenCode: the copy could not be read" "report it; nothing was copied"; return; }
+  printf '%s\n' "PRAGMA foreign_keys = ON;" \
+    "DELETE FROM credential; DELETE FROM account_state; DELETE FROM account; DELETE FROM control_account; DELETE FROM machine;" \
+    "$fix_paths" "VACUUM;" | sqlite3 "$out/opencode.db" || { miss "OpenCode: the copy could not be cleaned" "report it; nothing was copied"; return; }
   ship .local/share/opencode
   mark opencode
   did "OpenCode: $sessions sessions (no sign-ins)"
