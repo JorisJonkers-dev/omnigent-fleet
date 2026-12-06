@@ -267,7 +267,7 @@ OMNIFLEET_SECRETS_DIR=$secrets$opencode_skip" "the session environment"
   fi
   if ! command -v omnigent >/dev/null 2>&1; then
     miss "Omnigent sign-in" "omnigent is not installed (4b); run this again once it is"
-  elif omnifleet hosts --server "$server" >/dev/null 2>&1; then
+  elif omnifleet hosts --server "$server" --policy "$repo/policy" --inventory "$inventory" >/dev/null 2>&1; then
     ok "Omnigent, signed in"
   elif [ "$check" = true ]; then
     would "sign the worker in to $server"
@@ -523,14 +523,25 @@ if [ "$check" = true ]; then
 fi
 name=$(hostname)
 host_id=''
+hosts_err=$(mktemp)
 tries=0
 while [ -z "$host_id" ] && [ "$tries" -lt 30 ]; do
   tries=$((tries + 1))
-  hosts=$(as_worker "$worker_home/.local/bin/omnifleet" hosts --server "$server" 2>/dev/null) || hosts=''
+  # The policy and inventory by path: as_worker runs from /, where no policy/ is.
+  hosts=$(as_worker "$worker_home/.local/bin/omnifleet" hosts --server "$server" --policy "$clone/policy" \
+    --inventory "$worker_inventory" 2>"$hosts_err") || hosts=''
   host_id=$(printf '%s\n' "$hosts" | awk -F '\t' -v n="$name" -v s="${name%.local}" '($2 == n || $2 == s || $2 == s ".local") && $3 == "online" { print $1; exit }')
   [ -n "$host_id" ] || sleep 4
 done
-[ -n "$host_id" ] || fail "the server lists no online host named $name; see the service log and run this again"
+if [ -z "$host_id" ]; then
+  [ -s "$hosts_err" ] && { note "omnifleet hosts said:"; tail_of "$hosts_err"; }
+  [ -z "$hosts" ] || { note "the server lists:"; printf '%s\n' "$hosts" | sed 's/^/    /'; }
+  note "the end of the service log:"
+  as_worker tail -n 15 "$worker_home/.omnigent/logs/host/service.log" 2>/dev/null | sed 's/^/    /' || true
+  rm -f "$hosts_err"
+  fail "the server lists no online host named $name; run this again once the lines above are fixed"
+fi
+rm -f "$hosts_err"
 tmp="$inventory.tmp.$$"
 awk -v role="$role" -v id="$host_id" '
   /^[[:space:]]*-[[:space:]]*role:/ { here = ($0 ~ ("role:[[:space:]]*" role "([[:space:]]|$)")) }
