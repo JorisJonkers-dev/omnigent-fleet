@@ -155,6 +155,21 @@ worker_phase() {
     else mkdir -p "$bin" && ln -sf "$oc" "$bin/opencode" && did "linked $bin/opencode to $oc"; fi
     break
   done
+  # tmux: Omnigent runs every native harness (Claude Code, Codex, Pi, OpenCode) in tmux and
+  # refuses one older than 3.3. macOS: Homebrew's, linked like OpenCode; NixOS: nix-config's
+  # services.omnigentWorker puts it on the system PATH.
+  for tm in /opt/homebrew/bin/tmux /usr/local/bin/tmux; do
+    [ -x "$tm" ] || continue
+    if [ "$(readlink "$bin/tmux" 2>/dev/null)" = "$tm" ]; then :
+    elif [ "$check" = true ]; then would "link $bin/tmux to $tm"
+    else mkdir -p "$bin" && ln -sf "$tm" "$bin/tmux" && did "linked $bin/tmux to $tm"; fi
+    break
+  done
+  have=$(tmux -V 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+' | head -n1)
+  if [ -z "$have" ]; then
+    miss "tmux" "brew install tmux (macOS) or deploy nix-config's services.omnigentWorker (NixOS)"
+  elif version_ge "$have.0" "$TMUX_MIN"; then ok "tmux $have"
+  else miss "tmux >= $TMUX_MIN (have $have)" "brew upgrade tmux (macOS) or nix-config (NixOS)"; fi
   # One Codex: the pinned one, in the default ~/.codex.
   codexes=0
   IFS=:
