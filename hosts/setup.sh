@@ -1,0 +1,514 @@
+#!/bin/sh
+# Make this machine a connected host of the fleet: one command, run as yourself (the owner), safe to
+# run again. Omnigent sessions never run as the owner: a session sees the folder it starts in, and
+# the owner's home holds SSH keys, tokens and employer credentials. The fleet runs as a separate
+# worker account, `omnigent`, with its own home, clones, clients, keys and sign-ins.
+#
+#   sh hosts/setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate]
+#
+#   --check     report each step's state and change nothing
+#   --migrate   also copy your Claude (personal profile), OpenCode, Pi and Vibe history into the
+#               worker account: only sessions under ~/Projects/<owner> for owners whose clones do
+#               not commit with an @nedap.com address (the employer's), with paths rewritten to the
+#               worker's home and no credentials. With --check it shows what it would copy.
+#
+# Steps (each checks first and changes only what is missing or stale):
+#   1 account    your home is closed to other accounts; the worker account exists and is no
+#                administrator (macOS: created here; NixOS: nix-config's omnigent module)
+#   2 clone      the fleet's public clone in the worker's ~/Projects, at --ref, and the inventory
+#   3 secrets    the worker's keys and sign-ins, each in a file only the worker reads: the four
+#                gateway keys and the package proxy key (copied from yours), a Claude token and
+#                one GitHub token per owner (pasted once), and your git identity
+#   4 worker     as the worker: toolchains and clients (Claude Code, Codex, Pi, OpenCode, Vibe, gh),
+#                the omnigent client, the harness configs (every model through the gateway except
+#                the Claude and Codex account sign-ins), launchers, the Codex and Omnigent
+#                sign-ins, and the fleet's agents on the server
+#   5 migrate    with --migrate: your agent history, as above
+#   6 service    the host service as the worker, at boot, with nobody logged in
+#   7 host id    this host's id in the inventory, committed and pushed
+#
+# The script runs itself again as the worker for step 4 (--worker); that half never reads the
+# owner's home.
+set -eu
+
+worker=omnigent
+# The GitHub owners the worker gets a token for (one fine-grained token each).
+token_owners=${FLEET_TOKEN_OWNERS:-JorisJonkers-dev ExtraToast}
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+
+role='' inventory='' ref=main check=false migrate=false phase=owner
+while [ $# -gt 0 ]; do
+  case $1 in
+    --role) role=$2; shift 2 ;;
+    --inventory) inventory=$2; shift 2 ;;
+    --ref) ref=$2; shift 2 ;;
+    --check) check=true; shift ;;
+    --migrate) migrate=true; shift ;;
+    --worker) phase=worker; shift ;;
+    -h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "setup.sh: unknown argument $1 (see --help)" >&2; exit 2 ;;
+  esac
+done
+[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate]" >&2; exit 2; }
+case $inventory in /*) ;; *) inventory="$PWD/$inventory" ;; esac
+[ -f "$inventory" ] || { echo "setup.sh: no inventory at $inventory" >&2; exit 2; }
+server=$(sed -n 's/^server:[[:space:]]*//p' "$inventory" | head -n1)
+[ -n "$server" ] || { echo "setup.sh: the inventory names no server" >&2; exit 2; }
+os=$(uname -s)
+
+# ---- output ----------------------------------------------------------------------------------
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  b=$(printf '\033[1m') g=$(printf '\033[32m') y=$(printf '\033[33m') r=$(printf '\033[31m') d=$(printf '\033[2m') n=$(printf '\033[0m')
+else
+  b='' g='' y='' r='' d='' n=''
+fi
+section() { printf '\n%s%s%s\n' "$b" "$1" "$n"; }
+ok() { printf '  %s✓%s %s\n' "$g" "$n" "$1"; }
+did() { printf '  %s+%s %s\n' "$y" "$n" "$1"; }
+would() { printf '  %s~%s %s %s(--check: not changed)%s\n' "$y" "$n" "$1" "$d" "$n"; }
+note() { printf '  %s·%s %s\n' "$d" "$n" "$1"; }
+missing=0
+miss() { printf '  %s✗%s %s\n    %sfix:%s %s\n' "$r" "$n" "$1" "$d" "$n" "$2" >&2; missing=$((missing + 1)); }
+fail() { printf '  %s✗%s %s\n' "$r" "$n" "$1" >&2; exit 1; }
+
+# put PATH CONTENT LABEL: write a generated file when it differs, keeping other content as *.bak.
+put() {
+  if [ -e "$1" ] && printf '%s\n' "$2" | cmp -s - "$1"; then
+    ok "$3"
+  elif [ "$check" = true ]; then
+    would "$3 ($1)"
+  else
+    mkdir -p "$(dirname "$1")"
+    [ ! -e "$1" ] || cp "$1" "$1.bak"
+    printf '%s\n' "$2" > "$1"
+    did "$3 ($1${4:+, the old one is $1.bak})"
+  fi
+}
+
+# version_ge A B: A >= B, numerically per dot-separated field.
+version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$2" ]; }
+
+# ================================================================================================
+# The worker's half: run as the worker account, from its own clone, by step 4.
+# ================================================================================================
+worker_phase() {
+  [ "$(id -un)" = "$worker" ] || { echo "setup.sh --worker runs as $worker" >&2; exit 2; }
+  cd "$HOME"
+  # shellcheck source=hosts/versions.env
+  . "$here/versions.env"
+  # shellcheck source=hosts/proxy-env.sh
+  . "$here/proxy-env.sh"
+  proxy_env || true
+  secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
+  bin="$HOME/.local/bin"
+  PATH="$bin:$PATH"
+
+  section "  4a toolchains and clients"
+  have=$(mise --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+  if [ -n "$have" ] && version_ge "$have" "$MISE_MIN"; then
+    ok "mise $have"
+  elif [ "$check" = true ]; then
+    would "install mise >= $MISE_MIN into $bin"
+  else
+    curl -fsSL https://mise.run | MISE_INSTALL_PATH="$bin/mise" sh >/dev/null && did "mise $(mise --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"
+  fi
+  if command -v mise >/dev/null 2>&1; then
+    mise trust --quiet "$here/workers/mise.toml" 2>/dev/null || true
+    gaps=$(mise --cd "$here/workers" ls --missing 2>/dev/null | awk '{print $1}' | paste -sd' ' -) || gaps='unknown'
+    tries=0
+    while [ -n "$gaps" ] && [ "$check" = false ] && [ "$tries" -lt 3 ]; do
+      tries=$((tries + 1))
+      [ "$tries" -eq 1 ] || { note "mise install: try $tries of 3"; sleep $((tries * 5)); }
+      env -u GEM_HOME -u GEM_PATH -u RUBYOPT -u RUBYLIB mise --cd "$here/workers" install --quiet >/dev/null 2>&1 || true
+      gaps=$(mise --cd "$here/workers" ls --missing 2>/dev/null | awk '{print $1}' | paste -sd' ' -) || gaps='unknown'
+    done
+    if [ -z "$gaps" ]; then ok "the pinned toolchains and clients (hosts/workers/mise.toml)"
+    elif [ "$check" = true ]; then would "install $gaps"
+    else miss "toolchains not installed: $gaps" "mise --cd \"$here/workers\" install, as $worker"; fi
+    tools=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tools=''
+    [ -z "$tools" ] || PATH="$tools:$PATH"
+  else
+    [ "$check" = true ] || miss "mise" "curl https://mise.run | sh, as $worker"
+    tools=''
+  fi
+  for c in claude codex pi vibe-acp gh go uv; do
+    command -v "$c" >/dev/null 2>&1 || [ "$check" = true ] || miss "$c" "it is pinned in hosts/workers/mise.toml; run this again"
+  done
+  if command -v opencode >/dev/null 2>&1; then
+    have=$(opencode --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
+    if ! version_ge "$have" "$OPENCODE_MIN" || version_ge "$have" "$OPENCODE_MAJOR_BELOW"; then
+      miss "opencode >=$OPENCODE_MIN,<$OPENCODE_MAJOR_BELOW (have $have)" "brew upgrade opencode (macOS) or the nix-config package (NixOS)"
+    else
+      ok "opencode $have (the system's)"
+    fi
+  else
+    miss "opencode" "brew install opencode (macOS) or nix-config's agent workstation role (NixOS)"
+  fi
+
+  section "  4b the omnigent client"
+  omnigent_version() { command -v omnigent >/dev/null 2>&1 && omnigent --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
+  have=$(omnigent_version || true)
+  if [ "$have" = "$OMNIGENT_VERSION" ]; then
+    ok "omnigent $have"
+  elif [ "$check" = true ]; then
+    would "install omnigent $OMNIGENT_VERSION${have:+ (have $have)}"
+  else
+    # The package proxy holds a release back 7 days; OMNIFLEET_OMNIGENT_FROM_PYPI=1 skips it.
+    index=''
+    [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" != 1 ] || index='--default-index https://pypi.org/simple'
+    # shellcheck disable=SC2086 # an optional pair of words
+    uv tool install --quiet --force $index "omnigent==$OMNIGENT_VERSION" >/dev/null 2>&1 || true
+    have=$(omnigent_version || true)
+    if [ "$have" = "$OMNIGENT_VERSION" ]; then did "omnigent $have"
+    else miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the package proxy holds it back 7 days from release; OMNIFLEET_OMNIGENT_FROM_PYPI=1 takes it from pypi.org"; fi
+  fi
+  fleet_cli="$bin/omnifleet"
+  if [ "$check" = true ]; then
+    note "omnifleet is rebuilt from this clone on every run"
+  elif (cd "$repo" && env -u GOBIN go build -o "$fleet_cli" ./cmd/omnifleet); then
+    ok "omnifleet, built from this clone"
+  else
+    miss "omnifleet" "(cd \"$repo\" && go build -o \"$fleet_cli\" ./cmd/omnifleet)"
+  fi
+  export OMNIFLEET_POLICY="$repo/policy" OMNIFLEET_INVENTORY="$inventory"
+  omnifleet() { if [ -x "$fleet_cli" ]; then "$fleet_cli" "$@"; else (cd "$repo" && go run ./cmd/omnifleet "$@"); fi; }
+
+  section "  4c launchers and harness configs"
+  for script in omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude-personal vibe-acp gh git-credential-fleet; do
+    src="$here/${script%%:*}"
+    dst="$bin/${script#*:}"
+    if cmp -s "$src" "$dst"; then ok "$dst"
+    elif [ "$check" = true ]; then would "copy $dst"
+    else mkdir -p "$bin" && cp "$src" "$dst" && chmod 755 "$dst" && did "$dst"; fi
+  done
+  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets")
+  put "$HOME/.omnigent/config.yaml" "$config" "Omnigent's host config"
+  opencode_cfg=$(omnifleet harness-config --harness opencode --secrets-dir "$secrets") || opencode_cfg=''
+  if [ -n "$opencode_cfg" ]; then
+    put "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json" "$opencode_cfg" "OpenCode's gateway providers"
+  else
+    miss "OpenCode's config" "check the worker's gateway keys in $secrets"
+  fi
+  put "$HOME/.vibe-litellm/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe home's gateway provider"
+  # Claude Code asks for its first-run choices before anything else; the worker has made them.
+  [ -s "$HOME/.claude-personal/.claude.json" ] || put "$HOME/.claude-personal/.claude.json" '{"hasCompletedOnboarding": true, "theme": "dark"}' "Claude Code's first-run state"
+  # git reaches each owner's repositories with that owner's token; gh picks it the same way.
+  if [ "$(git config --global credential.https://github.com.helper 2>/dev/null)" = "$bin/git-credential-fleet" ]; then
+    ok "git's credential helper"
+  elif [ "$check" = true ]; then
+    would "set git's credential helper to $bin/git-credential-fleet"
+  else
+    git config --global credential.https://github.com.useHttpPath true
+    git config --global credential.https://github.com.helper "$bin/git-credential-fleet"
+    did "git's credential helper"
+  fi
+
+  tools_root=$(printf '%s\n' "$config" | awk '/read_paths:/ { g = 1; next } g && $1 == "-" { sub(/^[[:space:]]*-[[:space:]]*/, ""); gsub(/["'"'"']/, ""); print; exit }')
+  [ -n "$tools_root" ] || fail "the rendered host config names no tools_root"
+  tool_vars=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" env 2>/dev/null |
+    grep -E '^export (GOROOT|JAVA_HOME|RUSTUP_HOME|RUSTUP_TOOLCHAIN)=' | sed 's/^export //' | tr -d "'\"") || tool_vars=''
+  opencode_skip=''
+  if command -v opencode >/dev/null 2>&1 && version_ge "$(opencode --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)" "$OPENCODE_BELOW"; then
+    opencode_skip='
+# OpenCode is newer than the range Omnigent tested; it runs with that check off.
+OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
+  fi
+  put "$HOME/.omnigent/worker.env" "# The environment every worker session starts with (written by hosts/setup.sh): each pinned
+# toolchain's bin directory first on PATH, not mise shims, which fail outside a pinned directory.
+PATH=$tools:$bin:/opt/homebrew/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+$tool_vars}
+OMNIFLEET_POLICY=$repo/policy
+OMNIFLEET_INVENTORY=$inventory
+OMNIFLEET_SECRETS_DIR=$secrets$opencode_skip" "the session environment"
+
+  section "  4d sign-ins"
+  for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
+    [ -s "$secrets/$name" ] || miss "$name" "step 3 writes it; run setup.sh again as the owner"
+  done
+  if codex login status >/dev/null 2>&1; then
+    ok "Codex, signed in"
+  elif [ "$check" = true ]; then
+    would "sign Codex in to your personal ChatGPT account"
+  else
+    printf '  Codex: sign in with your %spersonal%s ChatGPT account; open the link it prints and enter the code.\n' "$b" "$n"
+    if codex login --device-auth; then did "Codex, signed in"; else miss "Codex sign-in" "run setup.sh again"; fi
+  fi
+  if omnifleet hosts --server "$server" >/dev/null 2>&1; then
+    ok "Omnigent, signed in"
+  elif [ "$check" = true ]; then
+    would "sign the worker in to $server"
+  else
+    printf '  Omnigent: open the link below and sign in as yourself.\n'
+    if BROWSER="echo" omnigent login "$server"; then did "Omnigent, signed in"; else miss "Omnigent sign-in" "run setup.sh again"; fi
+  fi
+
+  section "  4e the fleet's agents"
+  if [ "$check" = true ]; then
+    note "the agents are registered from bundles/ on every run"
+  elif sh "$here/register-bundles.sh" --server "$server" --inventory "$inventory" >/dev/null 2>&1; then
+    ok "agents registered on $server"
+  else
+    miss "agent registration" "sh \"$here/register-bundles.sh\", as $worker, shows why"
+  fi
+  [ "$missing" -eq 0 ] || exit 1
+}
+
+if [ "$phase" = worker ]; then
+  worker_phase
+  exit 0
+fi
+
+# ================================================================================================
+# The owner's half.
+# ================================================================================================
+[ "$(id -u)" -ne 0 ] || { echo "setup.sh: run it as yourself, not root; it asks for sudo itself" >&2; exit 2; }
+[ "$(id -un)" != "$worker" ] || { echo "setup.sh: run it as the owner, not as $worker" >&2; exit 2; }
+printf '%sOmnigent fleet setup%s: %s as %s, worker account %s\n' "$b" "$n" "$(hostname)" "$role" "$worker"
+[ "$check" = false ] || note "--check: nothing is changed"
+
+# as_worker CMD...: a command as the worker, from /, with none of the owner's environment: sudo
+# keeps the working directory, and the owner's is under a home the worker cannot enter.
+as_worker() {
+  (cd / && sudo -u "$worker" -H env -i HOME="$worker_home" USER="$worker" LOGNAME="$worker" SHELL=/bin/sh \
+    PATH="$worker_home/.local/bin:/opt/homebrew/bin:/etc/profiles/per-user/$worker/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" \
+    LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" NO_COLOR="${NO_COLOR:-}" \
+    OMNIFLEET_OMNIGENT_FROM_PYPI="${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" "$@")
+}
+# put_secret PATH: stdin into a file only the worker reads.
+put_secret() {
+  # shellcheck disable=SC2016 # expanded by the worker's shell
+  as_worker sh -c 'umask 077; mkdir -p "$(dirname "$1")"; cat > "$1.tmp" && mv "$1.tmp" "$1"' _ "$1"
+}
+has_secret() { as_worker test -s "$1"; }
+ask() {
+  printf '    %s: ' "$1" >&2
+  stty -echo 2>/dev/null || true
+  IFS= read -r value || value=''
+  stty echo 2>/dev/null || true
+  printf '\n' >&2
+  [ -n "$value" ] || fail "nothing pasted for $1"
+  printf '%s' "$value"
+}
+
+section "1/7 account"
+case $os in Darwin) mode=$(stat -f %Lp "$HOME") ;; *) mode=$(stat -c %a "$HOME") ;; esac
+case $mode in
+  700 | 750 | 710) ok "your home is closed to other accounts (mode $mode)" ;;
+  *) fail "your home $HOME has mode $mode; run chmod 700 \"$HOME\" and this again" ;;
+esac
+if id "$worker" >/dev/null 2>&1; then
+  :
+elif [ "$os" != Darwin ]; then
+  fail "there is no $worker account; enable nix-config's services.omnigentWorker on this host and deploy it"
+elif [ "$check" = true ]; then
+  would "create the hidden standard account $worker"
+  exit 0
+else
+  # A random password nobody keeps: the account never logs in.
+  sudo sysadminctl -addUser "$worker" -fullName "Omnigent worker" -home "/Users/$worker" \
+    -password "$(openssl rand -base64 33)" >/dev/null 2>&1 || fail "sysadminctl could not create $worker"
+  sudo dscl . create "/Users/$worker" IsHidden 1
+  sudo createhomedir -c -u "$worker" >/dev/null
+  did "created the hidden standard account $worker"
+fi
+# shellcheck disable=SC2016 # expanded by the worker's shell
+worker_home=$(cd / && sudo -u "$worker" -H sh -c 'echo "$HOME"')
+[ -d "$worker_home" ] || fail "the $worker account has no home at $worker_home"
+if [ "$os" = Darwin ]; then
+  ! dseditgroup -o checkmember -m "$worker" admin >/dev/null 2>&1 || fail "$worker is an administrator; remove it from the admin group"
+else
+  ! id -nG "$worker" | tr ' ' '\n' | grep -qx -e wheel -e sudo -e admin || fail "$worker may use sudo; remove it from wheel"
+fi
+ok "$worker, a standard account, home $worker_home"
+
+section "2/7 clone"
+clone="$worker_home/Projects/JorisJonkers-dev/omnigent-fleet"
+secrets="$worker_home/.config/omnigent-worker"
+worker_inventory="$secrets/inventory.yaml"
+if as_worker test -d "$clone/.git"; then
+  as_worker git -C "$clone" fetch --quiet origin
+elif [ "$check" = true ]; then
+  would "clone the fleet into $clone"
+else
+  as_worker git clone --quiet https://github.com/JorisJonkers-dev/omnigent-fleet.git "$clone"
+fi
+if as_worker test -d "$clone/.git"; then
+  before=$(as_worker git -C "$clone" rev-parse --short HEAD)
+  if [ "$check" = false ]; then
+    as_worker git -C "$clone" checkout --quiet "$ref"
+    as_worker git -C "$clone" merge --quiet --ff-only "origin/$ref"
+  fi
+  after=$(as_worker git -C "$clone" rev-parse --short HEAD)
+  if [ "$before" = "$after" ]; then ok "$clone at $after ($ref)"; else did "$clone at $after ($ref, was $before)"; fi
+fi
+if has_secret "$worker_inventory" && as_worker cat "$worker_inventory" | cmp -s - "$inventory"; then
+  ok "the inventory"
+elif [ "$check" = true ]; then
+  would "copy the inventory"
+else
+  put_secret "$worker_inventory" < "$inventory" && did "the inventory"
+fi
+
+section "3/7 secrets"
+for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY; do
+  if has_secret "$secrets/$name"; then
+    ok "$name"
+  elif ! key=$(agent-kit-secret get "$name" 2>/dev/null) || [ -z "$key" ]; then
+    miss "$name is not in your secret store" "run agent-kit setup, which mints it (agent-kit registry: agents omnigent*)"
+  elif [ "$check" = true ]; then
+    would "copy $name"
+  else
+    printf '%s' "$key" | put_secret "$secrets/$name" && did "$name"
+  fi
+done
+packages="$worker_home/.config/jorisjonkers/packages-token"
+own_packages="${XDG_CONFIG_HOME:-$HOME/.config}/jorisjonkers/packages-token"
+if has_secret "$packages" && as_worker cat "$packages" | cmp -s - "$own_packages"; then
+  ok "the package proxy key"
+elif [ ! -s "$own_packages" ]; then
+  miss "no package proxy key at $own_packages" "run agent-kit setup, which writes it"
+elif [ "$check" = true ]; then
+  would "copy the package proxy key"
+else
+  put_secret "$packages" < "$own_packages" && did "the package proxy key"
+fi
+if has_secret "$secrets/CLAUDE_CODE_OAUTH_TOKEN"; then
+  ok "the Claude token"
+elif [ "$check" = true ]; then
+  would "ask for a Claude token"
+else
+  note "Run 'claude setup-token' in another terminal, signed in to your personal subscription, and paste the token."
+  ask "Claude token" | put_secret "$secrets/CLAUDE_CODE_OAUTH_TOKEN" && did "the Claude token"
+fi
+for owner in $token_owners; do
+  file="$secrets/GITHUB_TOKEN_$(printf '%s' "$owner" | tr 'a-z-' 'A-Z_')"
+  if has_secret "$file"; then
+    ok "the GitHub token for $owner"
+  elif [ "$check" = true ]; then
+    would "ask for a GitHub token for $owner"
+  else
+    note "Create a fine-grained token at https://github.com/settings/personal-access-tokens/new:"
+    note "resource owner $owner, all repositories, Contents and Pull requests read and write."
+    ask "GitHub token for $owner" | put_secret "$file" && did "the GitHub token for $owner"
+  fi
+done
+# The coordinator commits as you: you review and are the author of record.
+for key in user.name user.email; do
+  want=$(git config --global "$key" || true)
+  if [ "$(as_worker git config --global "$key" 2>/dev/null || true)" = "$want" ]; then
+    ok "git $key"
+  elif [ "$check" = true ]; then
+    would "set git $key"
+  else
+    as_worker git config --global "$key" "$want" && did "git $key"
+  fi
+done
+
+section "4/7 worker"
+if ! as_worker test -f "$clone/hosts/setup.sh"; then
+  fail "the worker's clone has no hosts/setup.sh; step 2 did not finish"
+fi
+flags="--worker --role $role --inventory $worker_inventory"
+[ "$check" = false ] || flags="$flags --check"
+# shellcheck disable=SC2086 # words of fixed flags
+as_worker sh "$clone/hosts/setup.sh" $flags || missing=$((missing + 1))
+
+section "5/7 migrate"
+if [ "$migrate" = false ]; then
+  note "skipped; --migrate copies your Claude, OpenCode, Pi and Vibe history"
+else
+  # shellcheck source=hosts/migrate.sh
+  . "$here/migrate.sh"
+  migrate_history
+fi
+
+section "6/7 service"
+if [ "$check" = true ]; then
+  note "the service is (re)started on every run that changes nothing else"
+elif [ "$missing" -gt 0 ]; then
+  fail "$missing things above are missing; fix them and run this again before the service starts"
+elif [ "$os" = Darwin ]; then
+  label=dev.jorisjonkers.omnigent-worker
+  plist="/Library/LaunchDaemons/$label.plist"
+  log="$worker_home/.omnigent/logs/host/service.log"
+  as_worker mkdir -p "$(dirname "$log")"
+  # A launchd daemon runs as the worker at boot without a login; `omnigent host enable` can only
+  # install a launch agent for the account that runs it.
+  sudo tee "$plist.new" >/dev/null <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>UserName</key><string>$worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$worker_home/.local/bin/omnigent-fleet-host</string>
+    <string>host-service-entry</string>
+    <string>--server</string>
+    <string>$server</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>$worker_home</string>
+    <key>USER</key><string>$worker</string>
+    <key>LOGNAME</key><string>$worker</string>
+    <key>SHELL</key><string>/bin/zsh</string>
+    <key>PATH</key><string>$worker_home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>WorkingDirectory</key><string>$worker_home</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$log</string>
+  <key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+PLIST
+  sudo mv "$plist.new" "$plist"
+  sudo chown root:wheel "$plist"
+  sudo chmod 644 "$plist"
+  sudo launchctl bootout "system/$label" >/dev/null 2>&1 || true
+  sudo launchctl bootstrap system "$plist" || fail "launchd did not load $plist"
+  did "started $label as $worker (log $log)"
+else
+  unit=omnigent-host.service
+  systemctl cat "$unit" >/dev/null 2>&1 || fail "there is no $unit; enable nix-config's services.omnigentWorker and deploy"
+  sudo systemctl restart "$unit"
+  did "restarted $unit"
+fi
+
+section "7/7 host id"
+if [ "$check" = true ]; then
+  note "recorded once the service is online"
+  [ "$missing" -eq 0 ] || exit 1
+  exit 0
+fi
+name=$(hostname)
+host_id=''
+tries=0
+while [ -z "$host_id" ] && [ "$tries" -lt 30 ]; do
+  tries=$((tries + 1))
+  hosts=$(as_worker "$worker_home/.local/bin/omnifleet" hosts --server "$server" 2>/dev/null) || hosts=''
+  host_id=$(printf '%s\n' "$hosts" | awk -F '\t' -v n="$name" -v s="${name%.local}" '($2 == n || $2 == s || $2 == s ".local") && $3 == "online" { print $1; exit }')
+  [ -n "$host_id" ] || sleep 4
+done
+[ -n "$host_id" ] || fail "the server lists no online host named $name; see the service log and run this again"
+tmp="$inventory.tmp.$$"
+awk -v role="$role" -v id="$host_id" '
+  /^[[:space:]]*-[[:space:]]*role:/ { here = ($0 ~ ("role:[[:space:]]*" role "([[:space:]]|$)")) }
+  here && /^[[:space:]]*host_id:/ && !done { sub(/host_id:[[:space:]]*("[^"]*"|[^[:space:]#]*)/, "host_id: \"" id "\""); done = 1 }
+  { print }
+' "$inventory" > "$tmp" && mv "$tmp" "$inventory"
+inv_dir=$(dirname "$inventory")
+if git -C "$inv_dir" diff --quiet -- "$inventory" 2>/dev/null; then
+  ok "enrolled as $host_id"
+elif git -C "$inv_dir" rev-parse --git-dir >/dev/null 2>&1; then
+  git -C "$inv_dir" commit --quiet -m "chore(inventory): record the $role host id" -- "$inventory"
+  git -C "$inv_dir" push --quiet || note "committed; push $inv_dir yourself"
+  did "enrolled as $host_id, recorded in the inventory"
+else
+  did "enrolled as $host_id, written to $inventory"
+fi
+printf '\n%sdone%s: the fleet runs on %s as %s.\n' "$g" "$n" "$(hostname)" "$worker"

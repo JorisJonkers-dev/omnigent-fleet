@@ -39,12 +39,12 @@
 |---|---|
 | This repository | Routes, profiles, model chains, the generated bundles, host config, the server's Intent |
 | `omnigent-fleet-private` | The inventory: host names, host ids, sandboxes, workspace roots and tools roots |
-| agent-kit | The client launchers (`claude-personal`, `vibe-acp`) and the Vibe home's gateway provider, the secret store reader `agent-kit-secret`, and the coordinator's profile: its skills, MCP servers, plugins and language servers |
+| agent-kit | Mints the worker's gateway keys on the owner's machine (`registry/estate-tooling.yaml`, agents `omnigent*`); the coordinator's skills, plugins and settings come from the owner's `~/.claude-personal` by `hosts/setup.sh --migrate` |
 | The model gateway | Upstream provider credentials, account caps and model mapping, for the routes that use it |
 
-No raw provider credential is in this repository, in a bundle, or in a host config. A host holds
-exactly one gateway credential, `LITELLM_OMNIGENT_KEY`, in its secret store; its config names
-only the command that reads it. Subscriptions hold none: they use their client's own sign-in.
+No raw provider credential is in this repository, in a bundle, or in a host config. The worker
+account holds one gateway key per harness, each in a file only it reads; every config names only
+the file. Subscriptions hold none: they use their client's own sign-in.
 
 The gateway is a single Omnigent `providers` entry per host. A bundle pins no model: the gateway
 provider names the first gateway route's `default_model`, and the coordinator sends a full model id
@@ -72,12 +72,13 @@ The routes and their harnesses follow the owner's rules:
 |---|---|---|
 | `claude-personal` | Claude Code | The account's own sign-in; no API key |
 | `vibe` | Vibe over ACP | Both plans; the gateway balances them and moves to the other when one is spent |
-| `opencode-zen`, `opencode-go`, `opencode-go-free` | OpenCode | Zen's free models and the Go plan are served only to OpenCode |
+| `opencode-go`, `opencode-go-free` | OpenCode, through the gateway | The Go plan is served only to OpenCode |
+| `free` | OpenCode, through the gateway | The general free pool, with Zen's free models; public work only, on its own key |
+| `opencode-zen` | OpenCode | Disabled: it needs OpenCode's own sign-in, and the free pool covers it |
 | `vibe-api` | Pi | Both Mistral API allowances, balanced the same way; not tied to a client |
-| `free` | Pi | The general free pool; Pi suits it best |
 | `local` | Pi | Disabled: the desktop's GPU model server is gone |
 
-Codex is not in the fleet yet.
+Codex is signed in to the owner's personal account in the worker account; no route uses it yet.
 
 ## Profiles
 
@@ -120,7 +121,7 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
   restart is a fresh session, never a resume of a half-written tree.
 - Sessions run as the worker account `omnigent`, never as the owner. Omnigent has no host setting
   that limits where a session starts, and the coordinator runs unconfined, so the account is the
-  boundary that holds: the owner's home is closed to it (mode 700, which `hosts/bootstrap.sh`
+  boundary that holds: the owner's home is closed to it (mode 700, which `hosts/setup.sh`
   checks), and it holds only its own clones, toolchains and secrets. Inside it, the sandbox is the
   second boundary: a worker reads only its workspace, the toolchains and Omnigent's own package,
   and writes only its workspace. Phase 3 of verification.md checks both.
@@ -133,7 +134,7 @@ configuration and binaries from their homes. The cost is slower first builds.
 
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 `vibe-api` access group: a Pi worker cannot reach a free model, whatever its prompt says. The
-fleet's free rungs run on OpenCode Zen. The package proxy key reaches workers as an environment
+fleet's free rungs run on OpenCode with the public-only `LITELLM_OMNIGENT_FREE_KEY`. The package proxy key reaches workers as an environment
 value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
 into the service definition; it grants reads of public packages only.
 

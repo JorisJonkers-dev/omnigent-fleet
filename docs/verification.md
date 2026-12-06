@@ -13,7 +13,7 @@ What has been checked, and the live checks that remain. A route moves from `unve
 | Lint | `task lint`: golangci-lint 0 issues, testlint, actionlint |
 | Project Intent | deploy-kit 1.13.1 `validate`: `accepted (2 read)`, exit 0 |
 | Server image | `scripts/image-test.sh`: uid 10001, read-only root, no capabilities, Postgres through `postgresql+psycopg:///omnigent_db` and the PG* variables, `/health` answers |
-| Host prerequisites | `hosts/install.sh --role laptop`: reports the missing client, Pi, credentials and the OpenCode version gap |
+| Host prerequisites | `hosts/setup.sh --role laptop --check`: reports the missing client, Pi, credentials and the OpenCode version gap |
 
 ## Read-only checks of live systems
 
@@ -44,8 +44,8 @@ Each needs the access named in its first column.
 
 | Access | Check | Pass when |
 |---|---|---|
-| Laptop | `hosts/bootstrap.sh`, as the owner | `omnifleet hosts` shows the laptop online; `ps` shows the host service as `omnigent`, not the owner |
-| Desktop console | nix-config's `omnigent` module, then `hosts/bootstrap.sh` as the owner | `omnifleet hosts` shows the desktop online; the service runs as `omnigent` |
+| Laptop | `hosts/setup.sh`, as the owner | `omnifleet hosts` shows the laptop online; `ps` shows the host service as `omnigent`, not the owner |
+| Desktop console | nix-config's `services.omnigentWorker`, then `hosts/setup.sh` as the owner | `omnifleet hosts` shows the desktop online; the service runs as `omnigent` |
 | Both | a supervisor session reads the owner's home (`ls /Users/<owner>` or `ls /home/<owner>`) | permission denied |
 | Both | stop the desktop's service, then ask the supervisor for heavy work | it reports the desktop offline and runs the work on its own host |
 | Both | register the bundles, `omnifleet drift` | `no drift` |
@@ -66,8 +66,8 @@ For each profile, one small task on a public test repository, delegated by a `fl
 | `pi-*` | answers; the gateway's spend for its credential stays 0 |
 | `pi-*` | the worker's PATH names the pinned toolchains: `go version` in a session prints the pinned Go |
 | An OpenCode session on OpenCode 2.4.x | starts with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1`; one tool call and one answer complete over the 2.0.x `/api/*` protocol |
-| `opencode-*` on `opencode-zen` | answers on a `-free` model; no Zen billing |
-| `opencode-*` on `opencode-go` | answers; the usage moves on the Go plan |
+| `opencode-*` on `free` | answers on a `free/` model through `litellm-free`; the gateway's spend for the free key stays 0 |
+| `opencode-*` on `opencode-go` | answers through `litellm-opencode-go`; the usage moves on the Go plan |
 
 Run every role once on every route: 12 bundles over 20 route and role pairs. The model is chosen
 per task, not by the bundle. A route whose harness lacks a tool a role needs (web tools for
