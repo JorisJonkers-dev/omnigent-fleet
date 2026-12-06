@@ -526,7 +526,7 @@ func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil {
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a directory the test makes unwritable
 		t.Fatal(err)
 	}
 	h.vars["XDG_CACHE_HOME"] = ro
@@ -551,7 +551,7 @@ func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a read-only directory, to make the write fail
+	if err := os.Chmod(filepath.Join(ro, "omnifleet"), 0o500); err != nil { //nolint:gosec // a directory the test makes unwritable //nolint:gosec // a read-only directory, to make the write fail
 		t.Fatal(err)
 	}
 	h.vars["XDG_CACHE_HOME"] = ro
