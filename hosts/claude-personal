@@ -1,0 +1,20 @@
+#!/bin/sh
+# Claude Code for the coordinator, in the worker account. Omnigent's claude-native harness runs
+# this launcher (the host config names it), in place of agent-kit's claude-personal on the owner's
+# account. It signs in with the long-lived token of the owner's personal subscription
+# (`claude setup-token`), which hosts/bootstrap.sh stores in the worker account's secret file, and
+# keeps Claude's state in the worker's own ~/.claude-personal.
+#
+# The token is read here, just before Claude starts, and set for this process only: it is never in
+# the host service's environment, which Omnigent may hand to every worker.
+set -eu
+secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
+token_file="$secrets/CLAUDE_CODE_OAUTH_TOKEN"
+[ -s "$token_file" ] || {
+  echo "claude-personal: no Claude token at $token_file; run hosts/bootstrap.sh as the owner" >&2
+  exit 1
+}
+CLAUDE_CODE_OAUTH_TOKEN=$(tr -d '[:space:]' <"$token_file")
+export CLAUDE_CODE_OAUTH_TOKEN
+export CLAUDE_CONFIG_DIR="$HOME/.claude-personal"
+exec claude "$@"

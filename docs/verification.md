@@ -44,8 +44,9 @@ Each needs the access named in its first column.
 
 | Access | Check | Pass when |
 |---|---|---|
-| Laptop | `install.sh --apply`, `omnigent login`, `omnigent host enable` | `omnifleet hosts` shows the laptop online |
-| Desktop console | `hosts/bootstrap.sh`, as the owner | `omnifleet hosts` shows the desktop online |
+| Laptop | `hosts/bootstrap.sh`, as the owner | `omnifleet hosts` shows the laptop online; `ps` shows the host service as `omnigent`, not the owner |
+| Desktop console | nix-config's `omnigent` module, then `hosts/bootstrap.sh` as the owner | `omnifleet hosts` shows the desktop online; the service runs as `omnigent` |
+| Both | a supervisor session reads the owner's home (`ls /Users/<owner>` or `ls /home/<owner>`) | permission denied |
 | Both | stop the desktop's service, then ask the supervisor for heavy work | it reports the desktop offline and runs the work on its own host |
 | Both | register the bundles, `omnifleet drift` | `no drift` |
 
