@@ -16,7 +16,7 @@
 #   5. omnigent host enable, through omnigent-fleet-host: the service starts that wrapper, which
 #      loads worker.env and the package proxy key at every start, so no key sits in the service
 #      definition
-#   6. both checks again, and the host id to record in the inventory
+#   6. both checks again, and this host's id written into the inventory, committed and pushed
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -113,5 +113,28 @@ step "6/6 check"
 sh "$here/secrets.sh"
 # shellcheck disable=SC2086
 sh "$here/install.sh" $install_args >/dev/null
-echo "this host is enrolled. Record its host id in the inventory:"
-(cd "$repo" && go run ./cmd/omnifleet hosts --inventory "$inventory") || true
+# The server names the host after this machine's hostname. Its id goes into the inventory entry
+# for --role, and the inventory's repository commits and pushes the change.
+hosts=$(cd "$repo" && go run ./cmd/omnifleet hosts --inventory "$inventory") || {
+  echo "bootstrap.sh: could not list the server's hosts; run omnigent login and this again" >&2
+  exit 1
+}
+name=$(hostname)
+host_id=$(printf '%s\n' "$hosts" | awk -F '\t' -v n="$name" -v s="${name%.local}" '$2 == n || $2 == s || $2 == s ".local" { print $1; exit }')
+[ -n "$host_id" ] || { echo "bootstrap.sh: the server lists no host named $name yet; run this again in a minute" >&2; exit 1; }
+tmp="$inventory.tmp.$$"
+awk -v role="$role" -v id="$host_id" '
+  /^[[:space:]]*-[[:space:]]*role:/ { here = ($0 ~ ("role:[[:space:]]*" role "([[:space:]]|$)")) }
+  here && /^[[:space:]]*host_id:/ && !done { sub(/host_id:[[:space:]]*("[^"]*"|[^[:space:]#]*)/, "host_id: \"" id "\""); done = 1 }
+  { print }
+' "$inventory" > "$tmp" && mv "$tmp" "$inventory"
+inv_dir=$(dirname "$inventory")
+if git -C "$inv_dir" diff --quiet -- "$inventory" 2>/dev/null; then
+  echo "this host is enrolled as $host_id; the inventory already records it"
+elif git -C "$inv_dir" rev-parse --git-dir >/dev/null 2>&1; then
+  git -C "$inv_dir" commit --quiet -m "chore(inventory): record the $role host id" -- "$inventory"
+  git -C "$inv_dir" push --quiet || echo "bootstrap.sh: committed the host id; push $inv_dir yourself" >&2
+  echo "this host is enrolled as $host_id, recorded in the inventory"
+else
+  echo "this host is enrolled as $host_id, written to $inventory"
+fi

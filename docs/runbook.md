@@ -66,8 +66,10 @@ The service runs while you are logged in: the host's secrets live in the login K
 Secret Service, which unlock at login. Both hosts are `always_on: false`, and placement falls back
 when one is offline.
 
-Then read the host id with `omnifleet hosts --inventory "$inv"`, write it to the host's
-`host_id` in the private inventory, and commit there.
+Step 6 finds this machine in `omnifleet hosts` by its hostname, writes its id to the `host_id` of
+the `--role` entry in the private inventory, and commits and pushes that repository. `omnifleet`
+signs in with the token `omnigent login` stored in `~/.omnigent/auth_tokens.json`, unless
+`OMNIFLEET_TOKEN` or `OMNIFLEET_TOKEN_COMMAND` gives one.
 
 ## 3. Register the bundles
 
