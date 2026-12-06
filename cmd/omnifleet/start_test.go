@@ -22,12 +22,14 @@ const sha = "0123456789abcdef0123456789abcdef01234567"
 type server struct {
 	answers map[string]string
 	seen    []string
+	auth    []string
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	key := r.Method + " " + r.URL.Path
 	s.seen = append(s.seen, key+" "+string(body))
+	s.auth = append(s.auth, r.Header.Get("Authorization"))
 	answer, ok := s.answers[key]
 	if !ok {
 		http.Error(w, "nope", http.StatusNotFound)
@@ -655,4 +657,43 @@ func TestRouteForModelNamesTheRouteOfAModelID(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTheTokenFallsBackToTheStoredLogin(t *testing.T) {
+	h := newHarness(t)
+	h.vars["HOME"] = h.dir
+	// No sign-in stored: no token, and no error.
+	h.expect(0, "hosts", "--policy", policyDir, "--inventory", h.inv)
+	if got := h.srv.auth[len(h.srv.auth)-1]; got != "" {
+		t.Fatalf("sent %q without a stored sign-in", got)
+	}
+	if err := os.MkdirAll(filepath.Join(h.dir, ".omnigent"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.write(".omnigent/auth_tokens.json", `{"`+h.url+`": {"token": "stored", "refresh_token": "r"}}`)
+	h.expect(0, "hosts", "--policy", policyDir, "--inventory", h.inv)
+	if got := h.srv.auth[len(h.srv.auth)-1]; got != "Bearer stored" {
+		t.Fatalf("sent %q, want the stored token", got)
+	}
+	// The server URL with a trailing slash finds the same sign-in.
+	h.expect(0, "hosts", "--policy", policyDir, "--server", h.url+"/")
+	if got := h.srv.auth[len(h.srv.auth)-1]; got != "Bearer stored" {
+		t.Fatalf("sent %q for the URL with a slash", got)
+	}
+	// OMNIFLEET_TOKEN still wins.
+	h.vars["OMNIFLEET_TOKEN"] = "env"
+	h.expect(0, "hosts", "--policy", policyDir, "--inventory", h.inv)
+	if got := h.srv.auth[len(h.srv.auth)-1]; got != "Bearer env" {
+		t.Fatalf("sent %q, want the environment's token", got)
+	}
+	delete(h.vars, "OMNIFLEET_TOKEN")
+	h.write(".omnigent/auth_tokens.json", `not json`)
+	h.expectErr("auth_tokens.json", "hosts", "--policy", policyDir, "--inventory", h.inv)
+	if err := os.Remove(filepath.Join(h.dir, ".omnigent", "auth_tokens.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(h.dir, ".omnigent", "auth_tokens.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.expectErr("auth_tokens.json", "hosts", "--policy", policyDir, "--inventory", h.inv)
 }

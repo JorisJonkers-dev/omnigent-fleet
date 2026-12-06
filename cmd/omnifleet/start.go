@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -50,7 +51,8 @@ resolve chose, because a bundle pins none; a critique needs --writer-vendor, the
 wrote the work it reviews, and none means there is no vendor to steer clear of.
 
 The server URL comes from --server, OMNIFLEET_SERVER or the inventory. A bearer token, when the
-server needs one, comes from OMNIFLEET_TOKEN or the command in OMNIFLEET_TOKEN_COMMAND.
+server needs one, comes from OMNIFLEET_TOKEN, the command in OMNIFLEET_TOKEN_COMMAND, or else the
+sign-in "omnigent login" stored for that server in ~/.omnigent/auth_tokens.json.
 `
 
 // env is what a command reads from outside its arguments.
@@ -154,6 +156,13 @@ func (c common) client(ctx context.Context, e env, inv *policy.Inventory) (*omni
 			return nil, fmt.Errorf("token command: %w", err)
 		}
 		token = strings.TrimSpace(string(out))
+	}
+	if token == "" {
+		stored, err := loginToken(e.getenv("HOME"), server)
+		if err != nil {
+			return nil, err
+		}
+		token = stored
 	}
 	return &omniapi.Client{BaseURL: server, Token: token, HTTP: e.http}, nil
 }
@@ -809,4 +818,24 @@ func orphanBundles(root string, files []render.File, remove bool) ([]string, err
 		}
 	}
 	return orphans, nil
+}
+
+// loginToken reads the token `omnigent login` stored for server, or "" when there is none. The
+// CLI refreshes it; an expired one is answered with 401, and `omnigent login` again fixes that.
+func loginToken(home, server string) (string, error) {
+	path := filepath.Join(home, ".omnigent", "auth_tokens.json")
+	raw, err := os.ReadFile(path) //nolint:gosec // the operator's own sign-in file
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	var stored map[string]struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	return stored[strings.TrimRight(server, "/")].Token, nil
 }
