@@ -34,6 +34,9 @@ set -eu
 worker=omnigent
 # The GitHub owners the worker gets a token for (one fine-grained token each).
 token_owners=${FLEET_TOKEN_OWNERS:-JorisJonkers-dev ExtraToast}
+# What the worker's tokens may do: work on code, issues and pull requests, re-run CI and edit
+# workflows; read alerts, deployments and Pages. Override with FLEET_TOKEN_PERMISSIONS.
+token_permissions=${FLEET_TOKEN_PERMISSIONS:-contents=write&pull_requests=write&issues=write&statuses=write&actions=write&workflows=write&code_quality=read&security_events=read&vulnerability_alerts=read&secret_scanning_alerts=read&deployments=read&pages=read&metadata=read}
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
@@ -404,8 +407,11 @@ for owner in $token_owners; do
   elif [ "$check" = true ]; then
     would "ask for a GitHub token for $owner"
   else
-    note "Create a fine-grained token at https://github.com/settings/personal-access-tokens/new:"
-    note "resource owner $owner, all repositories, Contents and Pull requests read and write."
+    # A prefilled form (GitHub's URL parameters for fine-grained tokens): the owner, the
+    # permissions and a year's lifetime are set; repository access is chosen in the form.
+    url="https://github.com/settings/personal-access-tokens/new?name=omnigent-worker-$owner&description=Omnigent+worker+account+on+$(hostname -s)&target_name=$owner&expires_in=366&$token_permissions"
+    note "Open this link, choose All repositories, and Generate token:"
+    printf '    %s\n' "$url"
     ask "GitHub token for $owner" | put_secret "$file" && did "the GitHub token for $owner"
   fi
 done

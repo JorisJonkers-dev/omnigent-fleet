@@ -54,7 +54,11 @@ uses sudo for the steps that need it.
      subscription. `hosts/claude`, the worker's one Claude (default `~/.claude`), reads it just
      before Claude starts;
    - one GitHub fine-grained token per owner (`FLEET_TOKEN_OWNERS`, by default JorisJonkers-dev and
-     ExtraToast): Contents and Pull requests read and write. git and `gh` pick the token for the
+     ExtraToast), from a link setup prints that prefills the form: the owner, a year's lifetime,
+     write on contents, pull requests, issues, commit statuses, Actions and workflows, read on
+     code quality, code scanning, Dependabot and secret scanning alerts, deployments and Pages
+     (`FLEET_TOKEN_PERMISSIONS`). Choose All repositories and generate it; GitHub has no API that
+     creates one. git and `gh` pick the token for the
      repository's owner (`hosts/git-credential-fleet`, `hosts/gh`). Everything is authored as
      you: the worker commits with your git name and email.
 4. **worker**, run as the worker (`setup.sh --worker`), which never reads your home:
