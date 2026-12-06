@@ -311,12 +311,12 @@ func coordinatorInstructions(pr policy.Profile) string {
 
 // HostOptions are the facts about one connected host the host configuration needs.
 type HostOptions struct {
-	// Launchers is the directory holding agent-kit's launchers on the host (claude-personal,
+	// Launchers is the directory holding the client launchers on the host (claude,
 	// vibe-acp, vibe-study-acp), by absolute path: a service resolves no shell alias.
 	Launchers string
 	// SecretsDir, when set, makes the config a worker account's: its gateway credential is read
 	// from the file of that name in this directory, because a background account's keychain is
-	// locked. Its launchers are the fleet's own (hosts/claude-personal, hosts/vibe-acp).
+	// locked. Its launchers are the fleet's own (hosts/claude, hosts/vibe-acp).
 	SecretsDir string
 }
 

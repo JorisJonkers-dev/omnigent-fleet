@@ -250,7 +250,7 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"command: /l/claude-personal", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: vibe-api/mistral-medium"} {
+	for _, want := range []string{"command: /l/claude", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: vibe-api/mistral-medium"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
@@ -386,7 +386,7 @@ func TestAWorkerAccountsHostConfigReadsItsSecretFileAndUsesTheFleetsLaunchers(t 
 	if strings.Contains(cfg, "agent-kit-secret") || !strings.Contains(cfg, "command: /l/vibe-acp") {
 		t.Errorf("a worker account's config needs agent-kit or lacks the Vibe launcher:\n%s", cfg)
 	}
-	if !strings.Contains(cfg, "command: /l/claude-personal") {
+	if !strings.Contains(cfg, "command: /l/claude") {
 		t.Errorf("the coordinator's launcher is missing:\n%s", cfg)
 	}
 }

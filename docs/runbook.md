@@ -51,14 +51,16 @@ uses sudo for the steps that need it.
      plans and the public-only free pool each have their own;
    - the package proxy key, copied;
    - `CLAUDE_CODE_OAUTH_TOKEN`: paste the output of `claude setup-token`, run with your personal
-     subscription. `hosts/claude-personal` reads it just before Claude starts;
+     subscription. `hosts/claude`, the worker's one Claude (default `~/.claude`), reads it just
+     before Claude starts;
    - one GitHub fine-grained token per owner (`FLEET_TOKEN_OWNERS`, by default JorisJonkers-dev and
      ExtraToast): Contents and Pull requests read and write. git and `gh` pick the token for the
      repository's owner (`hosts/git-credential-fleet`, `hosts/gh`). Everything is authored as
      you: the worker commits with your git name and email.
 4. **worker**, run as the worker (`setup.sh --worker`), which never reads your home:
    - the pinned toolchains and clients (`hosts/workers/mise.toml`): Claude Code, Codex, Pi, the
-     Vibe CLI, gh and the languages; OpenCode is the system's (Homebrew, or nix-config);
+     Vibe CLI, gh and the languages, one of each. Homebrew is not on the worker's PATH, so the
+     owner's own clients there are not either; OpenCode is linked from it (or nix-config's);
    - the `omnigent` client and `omnifleet`;
    - the launchers and the generated configs: `~/.omnigent/config.yaml`, `~/.omnigent/worker.env`,
      OpenCode's gateway providers (`omnifleet harness-config opencode`, every model the worker's
@@ -72,7 +74,7 @@ uses sudo for the steps that need it.
    in to: a home signed in with an `@nedap.com` address (the employer's) stays, whatever its
    name, because a machine may have the work account in `~/.claude-personal`; every other home
    moves, and one with no sign-in to read (Pi, Vibe) moves with a note. Every Claude home
-   (`~/.claude`, `~/.claude-*`) goes into the worker's `~/.claude-personal`. Paths are rewritten
+   (`~/.claude`, `~/.claude-*`) goes into the worker's one Claude home, `~/.claude`. Paths are rewritten
    to the worker's home so a session resumes in the worker's clone. No credential moves: Claude's
    settings lose `env`, hooks and helpers, OpenCode its account and credential rows, and no Claude,
    Codex, Pi or Vibe sign-in is read beyond the address.

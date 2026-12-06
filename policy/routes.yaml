@@ -31,15 +31,15 @@ endpoints:
 gateway_credential: LITELLM_OMNIGENT_KEY
 
 routes:
-  - id: claude-personal
-    description: The coordinator. Claude Code with the personal profile, on its own account sign-in.
+  - id: claude
+    description: The coordinator. Claude Code on the owner's personal subscription, the worker account's one Claude.
     harness: claude-native
-    entitlement: claude-personal
+    entitlement: claude
     pricing: subscription
     path: native
-    # agent-kit's launcher: CLAUDE_CONFIG_DIR=~/.claude-personal plus the profile's settings overlay.
-    # A service resolves no shell alias, so a host names it by absolute path.
-    native: { endpoint: claude, launcher: claude-personal }
+    # hosts/claude: the worker's default ~/.claude, signed in with the subscription's token. A
+    # service resolves no shell alias, so a host names it by absolute path.
+    native: { endpoint: claude, launcher: claude }
     data_scope: any
     status: unverified
     legacy: { harness: claude, selection: "interactive claude-personal; model-gateway client claude-personal" }

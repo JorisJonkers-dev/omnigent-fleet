@@ -20,7 +20,7 @@ rust-analyzer = "2026-11-30"
 "npm:typescript-language-server" = "6.1.0"
 # Omnigent's pi harness is tested against this release of the Pi coding agent.
 "npm:@earendil-works/pi-coding-agent" = "1.3.0"
-# The clients the worker account runs: Claude Code for the coordinator (hosts/claude-personal
+# The clients the worker account runs: Claude Code for the coordinator (hosts/claude
 # starts it), Codex on the owner's personal ChatGPT sign-in, and the Vibe CLI, whose vibe-acp
 # hosts/vibe-acp starts. gh for pull requests; hosts/gh picks its token per owner.
 "npm:@anthropic-ai/claude-code" = "2.1.332"

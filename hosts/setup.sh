@@ -135,6 +135,22 @@ worker_phase() {
   for c in claude codex pi vibe-acp gh go uv; do
     command -v "$c" >/dev/null 2>&1 || [ "$check" = true ] || miss "$c" "it is pinned in hosts/workers/mise.toml; run this again"
   done
+  # Homebrew stays off the worker's PATH: the owner's own clients live there (a second Codex among
+  # them), and the worker has one of each. Only OpenCode is taken from it, by a link.
+  for oc in /opt/homebrew/bin/opencode /usr/local/bin/opencode; do
+    [ -x "$oc" ] || continue
+    if [ "$(readlink "$bin/opencode" 2>/dev/null)" = "$oc" ]; then :
+    elif [ "$check" = true ]; then would "link $bin/opencode to $oc"
+    else mkdir -p "$bin" && ln -sf "$oc" "$bin/opencode" && did "linked $bin/opencode to $oc"; fi
+    break
+  done
+  # One Codex: the pinned one, in the default ~/.codex.
+  codexes=0
+  IFS=:
+  for dir in $PATH; do [ -x "$dir/codex" ] && codexes=$((codexes + 1)); done
+  unset IFS
+  if [ "$codexes" -gt 1 ]; then miss "$codexes codex binaries on the worker's PATH" "remove all but the pinned one (hosts/workers/mise.toml)"
+  elif [ "$codexes" -eq 1 ]; then ok "one codex, $(command -v codex), home ~/.codex"; fi
   if command -v opencode >/dev/null 2>&1; then
     have=$(opencode --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
     if ! version_ge "$have" "$OPENCODE_MIN" || version_ge "$have" "$OPENCODE_MAJOR_BELOW"; then
@@ -175,7 +191,7 @@ worker_phase() {
   omnifleet() { if [ -x "$fleet_cli" ]; then "$fleet_cli" "$@"; else (cd "$repo" && go run ./cmd/omnifleet "$@"); fi; }
 
   section "  4c launchers and harness configs"
-  for script in omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude-personal vibe-acp gh git-credential-fleet; do
+  for script in omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude vibe-acp gh git-credential-fleet; do
     src="$here/${script%%:*}"
     dst="$bin/${script#*:}"
     if cmp -s "$src" "$dst"; then ok "$dst"
@@ -192,7 +208,7 @@ worker_phase() {
   fi
   put "$HOME/.vibe-litellm/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe home's gateway provider"
   # Claude Code asks for its first-run choices before anything else; the worker has made them.
-  [ -s "$HOME/.claude-personal/.claude.json" ] || put "$HOME/.claude-personal/.claude.json" '{"hasCompletedOnboarding": true, "theme": "dark"}' "Claude Code's first-run state"
+  [ -s "$HOME/.claude.json" ] || put "$HOME/.claude.json" '{"hasCompletedOnboarding": true, "theme": "dark"}' "Claude Code's first-run state"
   # git reaches each owner's repositories with that owner's token; gh picks it the same way.
   if [ "$(git config --global credential.https://github.com.helper 2>/dev/null)" = "$bin/git-credential-fleet" ]; then
     ok "git's credential helper"
@@ -216,7 +232,7 @@ OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
   fi
   put "$HOME/.omnigent/worker.env" "# The environment every worker session starts with (written by hosts/setup.sh): each pinned
 # toolchain's bin directory first on PATH, not mise shims, which fail outside a pinned directory.
-PATH=$tools:$bin:/opt/homebrew/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+PATH=$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
@@ -271,7 +287,7 @@ printf '%sOmnigent fleet setup%s: %s as %s, worker account %s\n' "$b" "$n" "$(ho
 # keeps the working directory, and the owner's is under a home the worker cannot enter.
 as_worker() {
   (cd / && sudo -u "$worker" -H env -i HOME="$worker_home" USER="$worker" LOGNAME="$worker" SHELL=/bin/sh \
-    PATH="$worker_home/.local/bin:/opt/homebrew/bin:/etc/profiles/per-user/$worker/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" \
+    PATH="$worker_home/.local/bin:/etc/profiles/per-user/$worker/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" \
     LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" NO_COLOR="${NO_COLOR:-}" \
     OMNIFLEET_OMNIGENT_FROM_PYPI="${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" "$@")
 }
@@ -455,7 +471,7 @@ elif [ "$os" = Darwin ]; then
     <key>USER</key><string>$worker</string>
     <key>LOGNAME</key><string>$worker</string>
     <key>SHELL</key><string>/bin/zsh</string>
-    <key>PATH</key><string>$worker_home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>PATH</key><string>$worker_home/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
   <key>WorkingDirectory</key><string>$worker_home</string>
   <key>RunAtLoad</key><true/>

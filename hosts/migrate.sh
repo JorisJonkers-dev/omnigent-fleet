@@ -9,7 +9,7 @@
 #
 #   Claude   ~/.claude (account in ~/.claude.json) and every ~/.claude-* (account in its
 #            .claude.json): sessions, prompt history, memory, skills, agents, commands and
-#            plugins, into the worker's ~/.claude-personal
+#            plugins, into the worker's one Claude home, ~/.claude
 #   Codex    ~/.codex: sessions and prompt history (account in auth.json's id token)
 #   OpenCode ~/.local/share/opencode/opencode.db (account rows): sessions
 #   Pi       ~/.pi/agent/sessions
@@ -80,7 +80,7 @@ migrate_claude_home() {
   if [ "$check" = true ]; then would "Claude $name: $sessions sessions, its memory, skills, agents, commands and plugins"; return; fi
   okey=$(printf '%s' "$HOME" | tr '/.' '--')
   wkey=$(printf '%s' "$worker_home" | tr '/.' '--')
-  out="$stage/.claude-personal"
+  out="$stage/.claude"
   rm -rf "$out" && mkdir -p "$out/projects"
   for d in "$src/projects"/*/; do
     [ -d "$d" ] || continue
@@ -104,10 +104,10 @@ PY
   fi
   [ -f "$src/history.jsonl" ] && cp "$src/history.jsonl" "$out/history.$marker.jsonl"
   rewrite "$out"
-  ship .claude-personal
+  ship .claude
   # The prompt history of each home is appended to the worker's.
   if [ -f "$out/history.$marker.jsonl" ]; then
-    as_worker sh -c 'cat "$1" >> "$2" && rm -f "$1"' _ "$worker_home/.claude-personal/history.$marker.jsonl" "$worker_home/.claude-personal/history.jsonl"
+    as_worker sh -c 'cat "$1" >> "$2" && rm -f "$1"' _ "$worker_home/.claude/history.$marker.jsonl" "$worker_home/.claude/history.jsonl"
   fi
   mark "$marker"
   did "Claude $name: $sessions sessions, its memory, skills, agents, commands and plugins (settings without env, hooks or helpers)"

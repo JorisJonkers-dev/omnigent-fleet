@@ -230,7 +230,7 @@ func TestRenderFailsOnAnInvalidPolicyAnUnrenderableOneAndUnwritableOutput(t *tes
 func TestHostConfigPrintsARoleAndRefusesWhatItCannotRender(t *testing.T) {
 	h := newHarness(t)
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l")
-	if !strings.Contains(h.out.String(), "command: /l/claude-personal") {
+	if !strings.Contains(h.out.String(), "command: /l/claude") {
 		t.Fatal(h.out.String())
 	}
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l", "--secrets-dir", "/s")
