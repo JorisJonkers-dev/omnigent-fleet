@@ -134,6 +134,12 @@ fleet's free rungs run on OpenCode Zen. The package proxy key reaches workers as
 value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
 into the service definition; it grants reads of public packages only.
 
+Omnigent hands a session only an allowlist of the service's environment (`PATH`, `HOME` and a few
+more). `omnigent-fleet-host` lists every other variable it sets (the toolchain variables and
+`OMNIFLEET_*` from `worker.env`, and the package proxy settings) in
+`OMNIGENT_RUNNER_ENV_PASSTHROUGH`, Omnigent's own setting for that. Without it a session sees none
+of them.
+
 ## Delegation
 
 Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a
