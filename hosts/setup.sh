@@ -7,10 +7,10 @@
 #   sh hosts/setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate]
 #
 #   --check     report each step's state and change nothing
-#   --migrate   also copy your Claude (personal profile), OpenCode, Pi and Vibe history into the
-#               worker account: only sessions under ~/Projects/<owner> for owners whose clones do
-#               not commit with an @nedap.com address (the employer's), with paths rewritten to the
-#               worker's home and no credentials. With --check it shows what it would copy.
+#   --migrate   also copy your Claude, Codex, OpenCode, Pi and Vibe history into the worker
+#               account: every agent home not signed in with an @nedap.com address (the
+#               employer's), with paths rewritten to the worker's home and no credentials
+#               (hosts/migrate.sh). With --check it shows what it would copy.
 #
 # Steps (each checks first and changes only what is missing or stale):
 #   1 account    your home is closed to other accounts; the worker account exists and is no
@@ -416,7 +416,7 @@ as_worker sh "$clone/hosts/setup.sh" $flags || missing=$((missing + 1))
 
 section "5/7 migrate"
 if [ "$migrate" = false ]; then
-  note "skipped; --migrate copies your Claude, OpenCode, Pi and Vibe history"
+  note "skipped; --migrate copies your Claude, Codex, OpenCode, Pi and Vibe history"
 else
   # shellcheck source=hosts/migrate.sh
   . "$here/migrate.sh"

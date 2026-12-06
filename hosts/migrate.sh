@@ -1,47 +1,59 @@
 # shellcheck shell=sh
 # Step 5 of hosts/setup.sh, sourced by it: copy the owner's agent history into the worker account.
 #
-# Only work under ~/Projects/<owner> is copied, and only for an owner whose clones do not commit
-# with an @nedap.com address: the employer's repositories never reach the worker. An owner with no
-# clone to ask is left out too, as is anything outside ~/Projects (temporary directories). Paths are rewritten from the owner's
-# home to the worker's, so a session resumes in the worker's clone at the same place. No credential
-# is copied: no Claude sign-in or settings env, hooks or helpers, no OpenCode account or
-# credential rows, no Pi auth, no Vibe .env. Each tool is migrated once: a marker in the worker's
-# secrets directory makes a later run skip it, so the copy never overwrites what the worker has
-# written since.
+# What moves is decided per agent home by the account it is signed in to: a home signed in with an
+# @nedap.com address (the employer's) stays, whatever its name; every other home moves. A machine
+# may have the profiles mixed up, with the work account in ~/.claude-personal and the personal one
+# in ~/.claude, so the name of a home decides nothing. A home with no sign-in to read (Pi, Vibe and
+# a key-only Codex hold none) moves, and the run says so.
+#
+#   Claude   ~/.claude (account in ~/.claude.json) and every ~/.claude-* (account in its
+#            .claude.json): sessions, prompt history, memory, skills, agents, commands and
+#            plugins, into the worker's ~/.claude-personal
+#   Codex    ~/.codex: sessions and prompt history (account in auth.json's id token)
+#   OpenCode ~/.local/share/opencode/opencode.db (account rows): sessions
+#   Pi       ~/.pi/agent/sessions
+#   Vibe     ~/.vibe*/logs/session, into the worker's Vibe home
+#
+# Paths are rewritten from the owner's home to the worker's, so a session resumes in the worker's
+# clone at the same place. No credential moves: no Claude or Codex sign-in, Claude settings without
+# env, hooks or helpers, no OpenCode account or credential rows, no Pi auth, no Vibe .env. Each
+# home moves once: a marker in the worker's secrets directory makes a later run skip it, so the
+# copy never overwrites what the worker has written since.
 #
 # Uses from setup.sh: as_worker, worker_home, secrets, check, ok, did, would, note, miss.
 # shellcheck disable=SC2154,SC2016 # those come from setup.sh; quoted code expands elsewhere
 
-# migration_owners: the owners under ~/Projects whose work may move. The git address a clone
-# commits with (its includeIf rules applied) tells the employer's accounts apart.
-migration_owners() {
-  for dir in "$HOME/Projects"/*/; do
-    owner=$(basename "$dir")
-    [ "$owner" != worktrees ] || continue
-    email=''
-    for g in "$dir"*/.git; do
-      [ -e "$g" ] || continue
-      email=$(git -C "$(dirname "$g")" config user.email 2>/dev/null || true)
-      [ -z "$email" ] || break
-    done
-    case $(printf '%s' "$email" | tr '[:upper:]' '[:lower:]') in
-      '') note "left out $owner: no clone says which address it commits with" >&2 ;;
-      *@nedap.com) note "left out $owner: the employer's (commits as @nedap.com)" >&2 ;;
-      *) printf '%s\n' "$owner" ;;
-    esac
-  done
+employer_domain=${FLEET_EMPLOYER_DOMAIN:-nedap.com}
+
+# account KIND FILE: the address a home is signed in with, or nothing.
+account() {
+  python3 - "$1" "$2" <<'PY' 2>/dev/null || true
+import base64, json, sys
+kind, path = sys.argv[1], sys.argv[2]
+email = ""
+if kind == "claude":
+    email = (json.load(open(path)).get("oauthAccount") or {}).get("emailAddress", "")
+elif kind == "codex":
+    token = (json.load(open(path)).get("tokens") or {}).get("id_token", "")
+    if token.count(".") == 2:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        email = claims.get("email", "")
+print(email)
+PY
 }
 
-# allowed_dir PATH: whether PATH is under ~/Projects/<owner> for one of the owners.
-allowed_dir() {
-  for o in $owners; do
-    case $1 in "$HOME/Projects/$o" | "$HOME/Projects/$o/"*) return 0 ;; esac
-  done
-  return 1
+# movable LABEL EMAIL: whether a home signed in as EMAIL moves, saying why.
+movable() {
+  domain=$(printf '%s' "${2##*@}" | tr '[:upper:]' '[:lower:]')
+  case $2 in
+    '') note "$1: no sign-in to read; it moves" ;;
+    *) [ "$domain" != "$employer_domain" ] || { note "$1: signed in at $domain, the employer's; it stays"; return 1; }
+       note "$1: signed in at $domain; it moves" ;;
+  esac
 }
 
-# migrated TOOL / mark TOOL: the once-only marker.
 migrated() { as_worker test -e "$secrets/migrated-$1"; }
 mark() { as_worker sh -c 'umask 077; : > "$1"' _ "$secrets/migrated-$1"; }
 
@@ -51,45 +63,36 @@ rewrite() {
     -exec env FROM="$HOME/" TO="$worker_home/" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' {} +
 }
 
-# ship SUBDIR: the staged SUBDIR into the worker's home, owned by the worker.
+# ship SUBDIR: the staged SUBDIR into the worker's home, owned by the worker. Files the worker
+# already has are kept.
 ship() {
-  tar -C "$stage" -cf - "$1" | as_worker tar -C "$worker_home" -xf -
+  tar -C "$stage" -cf - "$1" | as_worker tar -C "$worker_home" -xkf - 2>/dev/null || true
 }
 
-migrate_claude() {
-  src="$HOME/.claude-personal"
-  [ -d "$src" ] || { note "Claude: no $src"; return; }
-  if migrated claude; then ok "Claude: migrated before"; return; fi
+count() { find "$@" -type f -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' '; }
+
+migrate_claude_home() {
+  src=$1 accounts=$2 name=$(basename "$1")
+  marker="claude-${name#.}"
+  if migrated "$marker"; then ok "Claude $name: moved before"; return; fi
+  movable "Claude $name" "$(account claude "$accounts")" || return 0
+  sessions=$(count "$src/projects")
+  if [ "$check" = true ]; then would "Claude $name: $sessions sessions, its memory, skills, agents, commands and plugins"; return; fi
   okey=$(printf '%s' "$HOME" | tr '/.' '--')
   wkey=$(printf '%s' "$worker_home" | tr '/.' '--')
   out="$stage/.claude-personal"
-  mkdir -p "$out/projects"
-  sessions=0 skipped=0
+  rm -rf "$out" && mkdir -p "$out/projects"
   for d in "$src/projects"/*/; do
     [ -d "$d" ] || continue
     base=$(basename "$d")
-    keep=false
-    for o in $owners; do
-      prefix="$okey-Projects-$(printf '%s' "$o" | tr '/.' '--')"
-      case $base in "$prefix" | "$prefix"-*) keep=true ;; esac
-    done
-    if [ "$keep" = true ]; then
-      sessions=$((sessions + $(find "$d" -maxdepth 1 -name '*.jsonl' | wc -l)))
-      [ "$check" = true ] || rsync -a "$d" "$out/projects/$wkey${base#"$okey"}/"
-    else
-      skipped=$((skipped + 1))
-    fi
+    case $base in "$okey"*) base="$wkey${base#"$okey"}" ;; esac
+    rsync -a "$d" "$out/projects/$base/"
   done
-  if [ "$check" = true ]; then
-    would "Claude: $sessions sessions, skills, agents, commands, plugins and settings ($skipped other projects left out)"
-    return
-  fi
   # Skills and plugins may be links into other clones: copy what they point at.
-  for item in CLAUDE.md skills agents commands plugins output-styles; do
+  for item in CLAUDE.md skills agents commands plugins output-styles plans; do
     [ -e "$src/$item" ] && rsync -aL "$src/$item" "$out/"
   done
-  # Settings without anything that runs or authenticates as the owner: env, hooks and helpers name
-  # the owner's tools and keys.
+  # Settings without anything that runs or authenticates as the owner.
   if [ -f "$src/settings.json" ]; then
     python3 - "$src/settings.json" "$out/settings.json" <<'PY'
 import json, sys
@@ -99,123 +102,127 @@ for k in ("env", "hooks", "statusLine", "apiKeyHelper", "awsAuthRefresh", "awsCr
 json.dump(s, open(sys.argv[2], "w"), indent=2)
 PY
   fi
-  # The prompt history, for the kept projects only.
-  if [ -f "$src/history.jsonl" ]; then
-    # shellcheck disable=SC2086 # one argument per owner
-    python3 - "$src/history.jsonl" "$out/history.jsonl" "$HOME" $owners <<'PY'
-import json, sys
-src, dst, home, owners = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-roots = [f"{home}/Projects/{o}" for o in owners]
-with open(src) as f, open(dst, "w") as out:
-    for line in f:
-        try:
-            p = json.loads(line).get("project", "")
-        except ValueError:
-            continue
-        if any(p == r or p.startswith(r + "/") for r in roots):
-            out.write(line)
-PY
-  fi
+  [ -f "$src/history.jsonl" ] && cp "$src/history.jsonl" "$out/history.$marker.jsonl"
   rewrite "$out"
   ship .claude-personal
-  mark claude
-  did "Claude: $sessions sessions, skills, agents, commands, plugins and settings ($skipped other projects left out; settings without env, hooks or helpers)"
+  # The prompt history of each home is appended to the worker's.
+  if [ -f "$out/history.$marker.jsonl" ]; then
+    as_worker sh -c 'cat "$1" >> "$2" && rm -f "$1"' _ "$worker_home/.claude-personal/history.$marker.jsonl" "$worker_home/.claude-personal/history.jsonl"
+  fi
+  mark "$marker"
+  did "Claude $name: $sessions sessions, its memory, skills, agents, commands and plugins (settings without env, hooks or helpers)"
+}
+
+migrate_claude() {
+  # ~/.claude-personal first, so its skills and settings win where two homes have the same.
+  for dir in "$HOME/.claude-personal" "$HOME"/.claude-* "$HOME/.claude"; do
+    [ -d "$dir" ] || continue
+    case $dir in "$HOME/.claude-personal") [ "${seen_personal:-}" != 1 ] || continue; seen_personal=1 ;; esac
+    if [ "$dir" = "$HOME/.claude" ]; then accounts="$HOME/.claude.json"; else accounts="$dir/.claude.json"; fi
+    migrate_claude_home "$dir" "$accounts"
+  done
+}
+
+migrate_codex() {
+  src="$HOME/.codex"
+  [ -d "$src" ] || { note "Codex: no $src"; return; }
+  if migrated codex; then ok "Codex: moved before"; return; fi
+  movable "Codex" "$(account codex "$src/auth.json")" || return 0
+  sessions=$(count "$src/sessions" "$src/archived_sessions")
+  if [ "$check" = true ]; then would "Codex: $sessions sessions and the prompt history"; return; fi
+  out="$stage/.codex"
+  mkdir -p "$out"
+  for item in sessions archived_sessions; do
+    [ -d "$src/$item" ] && rsync -a "$src/$item" "$out/"
+  done
+  [ -f "$src/history.jsonl" ] && cp "$src/history.jsonl" "$out/history.migrated.jsonl"
+  rewrite "$out"
+  ship .codex
+  if [ -f "$out/history.migrated.jsonl" ]; then
+    as_worker sh -c 'cat "$1" >> "$2" && rm -f "$1"' _ "$worker_home/.codex/history.migrated.jsonl" "$worker_home/.codex/history.jsonl"
+  fi
+  mark codex
+  did "Codex: $sessions sessions and the prompt history"
 }
 
 migrate_opencode() {
   db="$HOME/.local/share/opencode/opencode.db"
   [ -f "$db" ] || { note "OpenCode: no $db"; return; }
-  if migrated opencode; then ok "OpenCode: migrated before"; return; fi
+  if migrated opencode; then ok "OpenCode: moved before"; return; fi
+  email=$(python3 -c 'import sqlite3,sys
+db=sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
+rows=[]
+for t in ("account","control_account"):
+    try: rows += [r[0] for r in db.execute("SELECT email FROM %s" % t) if r[0]]
+    except sqlite3.Error: pass
+emp=[e for e in rows if e.lower().endswith("@"+sys.argv[2])]
+print((emp or rows or [""])[0])' "$db" "$employer_domain" 2>/dev/null || true)
+  movable "OpenCode" "$email" || return 0
   if as_worker test -s "$worker_home/.local/share/opencode/opencode.db"; then
     note "OpenCode: the worker has its own history already; left as it is"
     return
   fi
-  where=''
-  for o in $owners; do
-    where="$where OR directory = '$HOME/Projects/$o' OR directory LIKE '$HOME/Projects/$o/%'"
-  done
-  where="(${where# OR })"
-  keep=$(sqlite3 -readonly "$db" "SELECT count(*) FROM session_v2 WHERE $where")
-  drop=$(sqlite3 -readonly "$db" "SELECT count(*) FROM session_v2 WHERE NOT $where")
-  if [ "$check" = true ]; then
-    would "OpenCode: $keep sessions ($drop elsewhere left out)"
-    return
-  fi
+  sessions=$(sqlite3 -readonly "$db" "SELECT count(*) FROM session_v2")
+  if [ "$check" = true ]; then would "OpenCode: $sessions sessions"; return; fi
   out="$stage/.local/share/opencode"
   mkdir -p "$out"
   sqlite3 "$db" ".backup '$out/opencode.db'"
-  # No sign-ins, no machine key, no sessions from elsewhere; then every path to the worker's home.
+  # No sign-ins and no machine key; then every path to the worker's home.
   {
     echo "PRAGMA foreign_keys = ON;"
     echo "DELETE FROM credential; DELETE FROM account_state; DELETE FROM account; DELETE FROM control_account; DELETE FROM machine;"
-    echo "DELETE FROM event_sequence WHERE aggregate_id IN (SELECT id FROM session_v2 WHERE NOT $where);"
-    echo "DELETE FROM session_v2 WHERE NOT $where;"
-    echo "DELETE FROM project WHERE id NOT IN (SELECT DISTINCT project_id FROM session_v2 WHERE project_id IS NOT NULL);"
     sqlite3 "$out/opencode.db" "SELECT 'UPDATE \"' || m.name || '\" SET \"' || c.name || '\" = replace(\"' || c.name || '\", ''$HOME/'', ''$worker_home/'') WHERE typeof(\"' || c.name || '\") = ''text'' AND instr(\"' || c.name || '\", ''$HOME/'') > 0;' FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'"
     echo "VACUUM;"
   } | sqlite3 "$out/opencode.db" || { miss "OpenCode: the copy could not be cleaned" "report it; nothing was copied"; return; }
   ship .local/share/opencode
   mark opencode
-  did "OpenCode: $keep sessions ($drop elsewhere left out; no sign-ins)"
+  did "OpenCode: $sessions sessions (no sign-ins)"
 }
 
 migrate_pi() {
   src="$HOME/.pi/agent/sessions"
   [ -d "$src" ] || { note "Pi: no $src"; return; }
-  if migrated pi; then ok "Pi: migrated before"; return; fi
+  if migrated pi; then ok "Pi: moved before"; return; fi
+  movable "Pi" "" || return 0
+  sessions=$(count "$src")
+  if [ "$check" = true ]; then would "Pi: $sessions sessions"; return; fi
   # Pi names a session folder after its directory: "--" + the path without its leading slash, with
   # each slash a dash, + "--".
   pkey=$(printf '%s' "${HOME#/}" | tr '/' '-')
   wkey=$(printf '%s' "${worker_home#/}" | tr '/' '-')
   out="$stage/.pi/agent/sessions"
-  sessions=0 skipped=0
+  mkdir -p "$out"
   for d in "$src"/*/; do
     [ -d "$d" ] || continue
     base=$(basename "$d")
-    keep=false
-    for o in $owners; do
-      case $base in "--$pkey-Projects-$o--" | "--$pkey-Projects-$o-"*) keep=true ;; esac
-    done
-    if [ "$keep" = true ]; then
-      sessions=$((sessions + $(find "$d" -maxdepth 1 -name '*.jsonl' | wc -l)))
-      [ "$check" = true ] || { mkdir -p "$out" && rsync -a "$d" "$out/--$wkey${base#"--$pkey"}/"; }
-    else
-      skipped=$((skipped + 1))
-    fi
+    case $base in "--$pkey"*) base="--$wkey${base#"--$pkey"}" ;; esac
+    rsync -a "$d" "$out/$base/"
   done
-  if [ "$check" = true ]; then would "Pi: $sessions sessions ($skipped other folders left out)"; return; fi
-  [ -d "$out" ] || { note "Pi: no sessions under the owners' projects"; mark pi; return; }
   rewrite "$out"
   ship .pi/agent/sessions
   mark pi
-  did "Pi: $sessions sessions ($skipped other folders left out)"
+  did "Pi: $sessions sessions"
 }
 
 migrate_vibe() {
-  if migrated vibe; then ok "Vibe: migrated before"; return; fi
+  if migrated vibe; then ok "Vibe: moved before"; return; fi
   out="$stage/.vibe-litellm/logs/session"
-  sessions=0 skipped=0
+  sessions=0
   for dir in "$HOME"/.vibe*/logs/session; do
     [ -d "$dir" ] || continue
-    for f in "$dir"/*; do
-      [ -f "$f" ] || continue
-      # Kept when it names one of the owners' projects and no other project.
-      keep=false
-      for o in $owners; do grep -qF "$HOME/Projects/$o" "$f" && keep=true; done
-      if [ "$keep" = true ] && grep -oE "$HOME/Projects/[^/\"]+" "$f" | sort -u | while read -r p; do allowed_dir "$p" || exit 1; done; then
-        sessions=$((sessions + 1))
-        [ "$check" = true ] || { mkdir -p "$out" && cp -p "$f" "$out/"; }
-      else
-        skipped=$((skipped + 1))
-      fi
-    done
+    sessions=$((sessions + $(find "$dir" -type f | wc -l)))
   done
-  if [ "$check" = true ]; then would "Vibe: $sessions sessions ($skipped others left out)"; return; fi
-  if [ "$sessions" -eq 0 ]; then note "Vibe: no sessions under the owners' projects"; mark vibe; return; fi
+  [ "$sessions" -gt 0 ] || { note "Vibe: no sessions"; return; }
+  movable "Vibe" "" || return 0
+  if [ "$check" = true ]; then would "Vibe: $sessions sessions"; return; fi
+  mkdir -p "$out"
+  for dir in "$HOME"/.vibe*/logs/session; do
+    [ -d "$dir" ] && rsync -a "$dir/" "$out/"
+  done
   rewrite "$out"
   ship .vibe-litellm/logs/session
   mark vibe
-  did "Vibe: $sessions sessions ($skipped others left out)"
+  did "Vibe: $sessions sessions"
 }
 
 migrate_history() {
@@ -223,10 +230,8 @@ migrate_history() {
   chmod 700 "$stage"
   # shellcheck disable=SC2064 # the path is fixed now
   trap "rm -rf '$stage'" EXIT
-  owners=$(migration_owners | paste -sd' ' -)
-  [ -n "$owners" ] || { note "no owner's work to move"; return; }
-  note "owners whose work moves: $owners"
   migrate_claude
+  migrate_codex
   migrate_opencode
   migrate_pi
   migrate_vibe

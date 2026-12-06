@@ -67,12 +67,15 @@ uses sudo for the steps that need it.
    - Codex signed in to your personal ChatGPT account and the worker signed in to Omnigent: each
      prints a link and a code to open once;
    - the fleet's agents on the server (section 3).
-5. **migrate**, with `--migrate`: your Claude (`~/.claude-personal`), OpenCode, Pi and Vibe
-   history moves into the worker account, once per tool. Only sessions under
-   `~/Projects/<owner>` move, and only for owners whose clones do not commit as `@nedap.com`: the
-   employer's work stays. Paths are rewritten to the worker's home so a session resumes in the
-   worker's clone. No credential moves: Claude's settings lose `env`, hooks and helpers, OpenCode
-   its account and credential rows, and no Pi or Vibe sign-in is read.
+5. **migrate**, with `--migrate`: your Claude, Codex, OpenCode, Pi and Vibe history moves into
+   the worker account, once per agent home. What moves is decided by the account a home is signed
+   in to: a home signed in with an `@nedap.com` address (the employer's) stays, whatever its
+   name, because a machine may have the work account in `~/.claude-personal`; every other home
+   moves, and one with no sign-in to read (Pi, Vibe) moves with a note. Every Claude home
+   (`~/.claude`, `~/.claude-*`) goes into the worker's `~/.claude-personal`. Paths are rewritten
+   to the worker's home so a session resumes in the worker's clone. No credential moves: Claude's
+   settings lose `env`, hooks and helpers, OpenCode its account and credential rows, and no Claude,
+   Codex, Pi or Vibe sign-in is read beyond the address.
 6. **service:** the host service as the worker, at boot, with nobody logged in: a launchd daemon
    on macOS (`/Library/LaunchDaemons/dev.jorisjonkers.omnigent-worker.plist`), the
    `omnigent-host` unit on NixOS.
