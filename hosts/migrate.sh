@@ -255,29 +255,45 @@ repo_files() {
 import os, subprocess, sys
 root, with_git, skip = sys.argv[1], sys.argv[2] == "with-git", set(sys.argv[3].split("|"))
 out = sys.stdout.buffer
-def git(*a):
-    return [p for p in subprocess.run(["git", "-C", root, *a], capture_output=True, check=True).stdout.split(b"\0") if p]
 if with_git:
     for base, dirs, files in os.walk(os.path.join(root, ".git")):
         rel = os.path.relpath(base, root)
         out.write(rel.encode() + b"\0")
         for f in files:
             out.write(os.path.join(rel, f).encode() + b"\0")
-for p in git("ls-files", "-z"):
-    if os.path.lexists(os.path.join(root.encode(), p)) and not os.path.isdir(os.path.join(root.encode(), p)):
-        out.write(p + b"\0")
-for p in git("ls-files", "-oz", "--exclude-standard"):
-    if not skip.intersection(p.decode(errors="replace").split("/")):
-        out.write(p + b"\0")
+def worktree(prefix):
+    # The tracked files and the untracked ones git does not ignore, of the working tree at
+    # root/prefix; a checked-out submodule is walked the same way, with its .git file.
+    here = os.path.join(root.encode(), prefix)
+    def run(*a):
+        return [p for p in subprocess.run(["git", "-C", here, *a], capture_output=True, check=True).stdout.split(b"\0") if p]
+    gitlinks = {line.split(b"\t", 1)[1] for line in run("ls-files", "-sz") if line.startswith(b"160000 ")}
+    for p in run("ls-files", "-z"):
+        full = os.path.join(here, p)
+        if p in gitlinks:
+            if os.path.lexists(os.path.join(full, b".git")):
+                out.write(os.path.join(prefix, p) + b"\0")
+                out.write(os.path.join(prefix, p, b".git") + b"\0")
+                worktree(os.path.join(prefix, p))
+        elif os.path.lexists(full) and not os.path.isdir(full):
+            out.write(os.path.join(prefix, p) + b"\0")
+    for p in run("ls-files", "-oz", "--exclude-standard"):
+        if not skip.intersection(p.decode(errors="replace").split("/")):
+            out.write(os.path.join(prefix, p) + b"\0")
+worktree(b"")
 PY
 }
 
-# copy_tree SRC DEST GIT: those files of SRC into DEST in the worker's account.
+# copy_tree SRC DEST GIT [keep]: those files of SRC into DEST in the worker's account; with keep,
+# only files DEST lacks.
 copy_tree() {
   # shellcheck disable=SC2016 # expanded by the worker's shell
   repo_files "$1" "$3" | tar -C "$1" --null --no-recursion -T - -cf - 2>/dev/null |
-    as_worker sh -c 'mkdir -p "$1" && tar -C "$1" -xf -' _ "$2"
+    as_worker sh -c 'mkdir -p "$1" && if [ "$2" = keep ]; then tar -C "$1" -xkf - 2>/dev/null || true; else tar -C "$1" -xf -; fi' _ "$2" "${4:-}"
 }
+listed() { as_worker grep -qxF "$1" "$secrets/$2" 2>/dev/null; }
+# shellcheck disable=SC2016 # expanded by the worker's shell
+list() { as_worker sh -c 'printf "%s\n" "$1" >> "$2"' _ "$1" "$secrets/$2"; }
 
 # copy_repo SRC DEST: a clone, staged next to DEST and moved into place whole, so an interrupted
 # run leaves no half copy that a later run would take for done.
@@ -305,10 +321,16 @@ migrate_repos() {
   for owner in $token_owners; do
     for src in $(owner_repos "$owner"); do
       dest="$worker_home/${src#"$HOME/"}"
-      if as_worker test -e "$dest/.git"; then kept=$((kept + 1)); continue; fi
+      if listed "$dest" migrated-repos; then kept=$((kept + 1)); continue; fi
       copied=$((copied + 1))
       [ "$check" = true ] && continue
-      copy_repo "$src" "$dest" || miss "copy of ${src#"$HOME/"}" "run this again"
+      if as_worker test -e "$dest/.git"; then
+        # Copied by an earlier version, which left out submodules: add what is missing only.
+        copy_tree "$src" "$dest" with-git keep
+      else
+        copy_repo "$src" "$dest" || { miss "copy of ${src#"$HOME/"}" "run this again"; continue; }
+      fi
+      list "$dest" migrated-repos
     done
   done
   for owner in $token_owners; do
@@ -316,21 +338,23 @@ migrate_repos() {
       wt=${wt%/}
       [ -e "$wt/.git" ] || continue
       if ! in_progress "$wt"; then wt_clean=$((wt_clean + 1)); continue; fi
-      common=$(cd "$wt" && cd "$(git rev-parse --git-common-dir)/.." && pwd) || continue
+      # The repository's git directory: <repo>/.git, or <repo>/.git/modules/<path> for a worktree
+      # of a submodule. The worker's copy is at the same place under its home.
+      common=$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir) || continue
       case $common in "$HOME/Projects/$owner/"*) ;; *) continue ;; esac
-      repo="$worker_home/${common#"$HOME/"}"
+      gitdir="$worker_home/${common#"$HOME/"}"
       dest="$worker_home/${wt#"$HOME/"}"
       # Done once listed; a worktree there but not listed was interrupted and is finished now.
-      if as_worker grep -qxF "$dest" "$secrets/migrated-worktrees" 2>/dev/null; then continue; fi
+      if listed "$dest" migrated-worktrees; then continue; fi
       wt_copied=$((wt_copied + 1))
       [ "$check" = true ] && continue
       branch=$(git -C "$wt" symbolic-ref -q --short HEAD || true)
       sha=$(git -C "$wt" rev-parse HEAD)
       # The copied repository still lists the owner's worktrees, which the worker cannot reach.
-      as_worker git -C "$repo" worktree prune 2>/dev/null || true
+      as_worker git --git-dir="$gitdir" worktree prune 2>/dev/null || true
       if as_worker test -e "$dest/.git"; then :
-      elif ! { [ -n "$branch" ] && as_worker git -C "$repo" worktree add --force --quiet "$dest" "$branch" >/dev/null 2>&1; } &&
-        ! as_worker git -C "$repo" worktree add --quiet --detach "$dest" "$sha" >/dev/null 2>&1; then
+      elif ! { [ -n "$branch" ] && as_worker git --git-dir="$gitdir" worktree add --force --quiet "$dest" "$branch" >/dev/null 2>&1; } &&
+        ! as_worker git --git-dir="$gitdir" worktree add --quiet --detach "$dest" "$sha" >/dev/null 2>&1; then
         miss "worktree ${dest#"$worker_home/"}" "its repository was not copied; run this again"
         continue
       fi
@@ -339,8 +363,7 @@ migrate_repos() {
       # shellcheck disable=SC2016 # expanded by the worker's shell
       # A deleted submodule is a directory.
       git -C "$wt" ls-files -dz | as_worker sh -c 'cd "$1" && xargs -0 rm -rf --' _ "$dest" || true
-      # shellcheck disable=SC2016 # expanded by the worker's shell
-      as_worker sh -c 'printf "%s\n" "$1" >> "$2"' _ "$dest" "$secrets/migrated-worktrees"
+      list "$dest" migrated-worktrees
     done
   done
   if [ "$check" = true ]; then
