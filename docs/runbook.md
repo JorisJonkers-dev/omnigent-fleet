@@ -41,8 +41,9 @@ fix. Each step checks first, so re-run it after a fix:
    than Omnigent's tested range (<2.1.0) runs with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1` in
    `worker.env`.
 4. `omnigent login`, in the browser.
-5. `omnigent host enable`, through `omnigent-fleet-host`.
-6. Both checks again, and the host list.
+5. `hosts/register-bundles.sh`: the fleet's agents on the server (section 3).
+6. `omnigent host enable`, through `omnigent-fleet-host`.
+7. Both checks again, and this host's id recorded in the inventory.
 
 Nothing in the bootstrap asks for a key. agent-kit setup provisions both, as it does on every
 workstation: it mints `LITELLM_OMNIGENT_KEY` (this machine's gateway credential, route `omnigent`
@@ -73,15 +74,17 @@ signs in with the token `omnigent login` stored in `~/.omnigent/auth_tokens.json
 
 ## 3. Register the bundles
 
-From the coordinator's machine, signed in:
+`hosts/bootstrap.sh` does this in step 5, on every host, so a bootstrap after a bundle change
+registers it. To do it on its own, signed in:
 
 ```sh
-for b in bundles/*/; do omnigent agent add "$b" --server https://omnigent.jorisjonkers.dev; done
-omnifleet drift --inventory "$inv"
+sh hosts/register-bundles.sh --server https://omnigent.jorisjonkers.dev --inventory "$inv"
 ```
 
-`omnigent agent add DIR` uploads the bundle directory and installs it as a reusable agent; a
-second upload of the same name is a new version. `drift` must print `no drift`.
+It uploads every directory in `bundles/` with `omnigent agent add` when `omnifleet drift` reports
+anything or the bundles changed since this machine last registered them, and then requires
+`no drift`. `omnigent agent add` replaces an agent of the same name in place. The agents are the
+owner's own (`GET /v1/agents?scope=user`); the server's built-in agents are not compared.
 
 ## 4. Dispatch a job
 

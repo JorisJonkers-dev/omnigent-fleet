@@ -92,7 +92,7 @@ func TestASessionIsCreatedMessagedReadAndInterrupted(t *testing.T) {
 
 func TestAgentsAndTheirConfigAreRead(t *testing.T) {
 	c, f := serve(t, map[string]string{
-		"GET /v1/agents":            `{"agents":[{"id":"ag1","name":"fleet-x"}]}`,
+		"GET /v1/agents":            `{"data":[{"id":"ag1","name":"fleet-x"}]}`,
 		"GET /v1/agents/ag1/config": `{"harness":"pi"}`,
 	})
 	agents, err := c.Agents(t.Context())
@@ -176,5 +176,56 @@ func TestAnEmptySuccessfulAnswerDecodesToNothing(t *testing.T) {
 	agents, err := c.Agents(t.Context())
 	if err != nil || agents != nil {
 		t.Fatalf("agents = %v, err = %v", agents, err)
+	}
+}
+
+// pager answers GET /v1/agents?scope=user page by page, keyed by the after cursor.
+type pager struct {
+	pages map[string]string
+	seen  []string
+}
+
+func (p *pager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.seen = append(p.seen, r.URL.RawQuery)
+	if r.URL.Query().Get("scope") != "user" {
+		http.Error(w, "wrong scope", http.StatusBadRequest)
+		return
+	}
+	answer, ok := p.pages[r.URL.Query().Get("after")]
+	if !ok {
+		http.Error(w, "no such page", http.StatusNotFound)
+		return
+	}
+	_, _ = io.WriteString(w, answer)
+}
+
+func TestAgentsReadsTheCallersAgentsPageByPage(t *testing.T) {
+	p := &pager{pages: map[string]string{
+		"":   `{"data":[{"id":"a1","name":"fleet-a"}],"has_more":true,"last_id":"a1"}`,
+		"a1": `{"data":[{"id":"a2","name":"fleet-b"}],"has_more":true,"last_id":"a1"}`,
+	}}
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	// The second page repeats its cursor, which ends the walk rather than looping.
+	agents, err := c.Agents(t.Context())
+	if err != nil || len(agents) != 2 || agents[1].Name != "fleet-b" || len(p.seen) != 2 {
+		t.Fatalf("agents = %+v, err = %v, queries = %v", agents, err, p.seen)
+	}
+	p.pages["a1"] = `{"data":[],"has_more":true}`
+	if agents, err := c.Agents(t.Context()); err != nil || len(agents) != 1 {
+		t.Fatalf("a page without a cursor ends the walk: agents = %+v, err = %v", agents, err)
+	}
+	delete(p.pages, "a1")
+	if _, err := c.Agents(t.Context()); err == nil {
+		t.Fatal("a failed page is an error")
+	}
+}
+
+func TestAHostsStatusSaysWhetherItIsOnline(t *testing.T) {
+	c, _ := serve(t, map[string]string{"GET /v1/hosts": `{"hosts":[{"host_id":"h1","status":"online"},{"host_id":"h2","status":"offline"},{"host_id":"h3","status":"offline","online":true}]}`})
+	hosts, err := c.Hosts(t.Context())
+	if err != nil || !*hosts[0].Online || *hosts[1].Online || !*hosts[2].Online {
+		t.Fatalf("hosts = %+v, err = %v", hosts, err)
 	}
 }
