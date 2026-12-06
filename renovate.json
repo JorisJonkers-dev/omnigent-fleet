@@ -1,4 +1,36 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>JorisJonkers-dev/renovate-config"]
+  "extends": ["github>JorisJonkers-dev/renovate-config"],
+  "npmrc": "registry=https://packages.jorisjonkers.dev/npm/\n@jorisjonkers-dev:registry=https://npm.pkg.github.com\n@anthropic-ai:registry=https://registry.npmjs.org/\n@openai:registry=https://registry.npmjs.org/\n@earendil-works:registry=https://registry.npmjs.org/\n",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Omnigent client the hosts install (hosts/versions.env), from pypi.org.",
+      "managerFilePatterns": ["/^hosts/versions\\.env$/"],
+      "matchStrings": ["OMNIGENT_VERSION=(?<currentValue>\\S+)"],
+      "depNameTemplate": "omnigent",
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The worker's agent clients and Omnigent: looked up on public npm and pypi.org, bumped as soon as they are published, at any hour, and merged once CI passes. The installs take them from the same registries (hosts/proxy-env.sh, hosts/workers/mise.toml, hosts/setup.sh).",
+      "matchPackageNames": [
+        "@anthropic-ai/claude-code",
+        "npm:@anthropic-ai/claude-code",
+        "@openai/codex",
+        "npm:@openai/codex",
+        "@earendil-works/pi-coding-agent",
+        "npm:@earendil-works/pi-coding-agent",
+        "mistral-vibe",
+        "pipx:mistral-vibe",
+        "omnigent",
+        "ghcr.io/omnigent-ai/omnigent-server-kubernetes"
+      ],
+      "groupName": "agent clients",
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"],
+      "automerge": true
+    }
+  ]
 }

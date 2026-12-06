@@ -181,16 +181,15 @@ worker_phase() {
   elif [ "$check" = true ]; then
     would "install omnigent $OMNIGENT_VERSION${have:+ (have $have)}"
   else
-    # The package proxy holds a release back 7 days; OMNIFLEET_OMNIGENT_FROM_PYPI=1 skips it.
-    index=''
-    [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" != 1 ] || index='--default-index https://pypi.org/simple'
+    # From pypi.org, without the package proxy's 7-day hold, like the other agent clients.
+    index='--default-index https://pypi.org/simple'
     # shellcheck disable=SC2086 # an optional pair of words
     uv tool install --force --python "$OMNIGENT_PYTHON" $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
     have=$(omnigent_version || true)
     if [ "$have" = "$OMNIGENT_VERSION" ]; then did "omnigent $have"
     else
       tail_of "$log/omnigent-install.log"
-      miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the lines above are the end of $log/omnigent-install.log; the package proxy holds a release back 7 days, and OMNIFLEET_OMNIGENT_FROM_PYPI=1 takes it from pypi.org"
+      miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the lines above are the end of $log/omnigent-install.log"
     fi
   fi
   fleet_cli="$bin/omnifleet"
@@ -307,7 +306,7 @@ as_worker() {
   (cd / && sudo -u "$worker" -H env -i HOME="$worker_home" USER="$worker" LOGNAME="$worker" SHELL=/bin/sh \
     PATH="$worker_home/.local/bin:/etc/profiles/per-user/$worker/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" \
     LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" NO_COLOR="${NO_COLOR:-}" \
-    OMNIFLEET_OMNIGENT_FROM_PYPI="${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" "$@")
+    "$@")
 }
 # put_secret PATH: stdin into a file only the worker reads.
 put_secret() {

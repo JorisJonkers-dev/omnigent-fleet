@@ -149,10 +149,11 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
 
 - **Server:** Renovate bumps the tag and digest in `Dockerfile` together. Merge, release, and
   check `/health` and the version in the UI. Sessions on connected hosts reconnect on their own.
-- **Host clients:** bump `OMNIGENT_VERSION` in `hosts/versions.env` in the same change as the
-  server, then run `hosts/setup.sh` again on each host. The package proxy serves a release
-  7 days after it is published; until then `OMNIFLEET_OMNIGENT_FROM_PYPI=1 sh hosts/setup.sh …`
-  installs the pinned client from pypi.org.
+- **Host clients:** Renovate bumps `OMNIGENT_VERSION` in `hosts/versions.env` with the server
+  image, and the agent clients in `hosts/workers/mise.toml` (Claude Code, Codex, Pi, Vibe), in
+  one "agent clients" group as soon as they are published: no 7-day hold, at any hour, merged
+  once CI passes (`renovate.json`). They install from public npm and pypi.org, not the package
+  proxy. After a merge, run `hosts/setup.sh` again on each host.
 
 ## 7. Rotate a credential
 
