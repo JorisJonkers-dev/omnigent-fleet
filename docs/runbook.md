@@ -128,7 +128,13 @@ and the worker's gateway keys, with which it reads the gateway's model list:
 ```sh
 omnifleet resolve --role implement --visibility private
 omnifleet resolve --role critique --visibility private --writer-vendor <vendor>
+omnifleet resolve --role research --visibility public --harness opencode   # this harness only
+omnifleet resolve --role implement --visibility public --route free-pi     # this route only
 ```
+
+Every chain opens on the free pool for public work, Pi's `free-pi` first and OpenCode's `free`
+next; a private or unknown repository skips both. Every chain also has a rung on each worker
+harness, so `--harness pi|opencode|vibe` gives every role on every harness.
 
 Resolve reads the live models.dev catalog, cached for a day under `~/.cache/omnifleet`, and prints
 the worker (`profile`), `model`, `effort` and `vendor` as JSON. `--visibility` is required:
@@ -137,8 +143,14 @@ prompts sees it. A critique names the vendor of the work it reviews, from the im
 resolve output, and resolve picks a model of another vendor. `none` means there is no writer to
 steer clear of.
 
-OpenCode and Pi list no models before a session starts, so Omnigent's model picker shows only
-"default" for them. The coordinator passes resolve's model with each delegation instead.
+The host config binds Pi to the gateway with the `free-pi` route's models
+(`inference.harnesses.pi.model_allowlist`), so the model picker and `sys_list_models` offer each
+of them for a Pi worker, and a Pi worker refuses any other. OpenCode lists no models before a
+session starts; the coordinator passes resolve's model with each delegation.
+
+The coordinator's workers are sub-agents of its bundle, under `agents/<profile>/`, with their
+instructions in `INSTRUCTIONS.txt`: Claude Code loads the bundle as a plugin and would take an
+`AGENTS.md` there for a Claude subagent, which runs on Claude whatever its name.
 
 ## 5. Change the policy
 

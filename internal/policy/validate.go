@@ -131,6 +131,10 @@ func checkNative(p Policy, r Route, where string, add adder) {
 	if _, ok := p.Routes.Endpoints[r.Native.Endpoint]; !ok {
 		add(where, "endpoint %q is not declared", r.Native.Endpoint)
 	}
+	// Pi has no sign-in of its own: the host's one gateway provider is its only way to a model.
+	if r.Harness == "pi" {
+		add(where, "a Pi route goes through the gateway")
+	}
 	// Claude Code and Vibe start signed in to one account; the launcher is what picks it.
 	if (r.Harness == "claude-native" || strings.HasPrefix(r.Harness, "acp:")) && r.Native.Launcher == "" {
 		add(where, "names no launcher, so nothing picks its account")

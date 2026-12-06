@@ -16,3 +16,4 @@ os_env:
         write_paths: []
     type: caller_process
 spec_version: 1
+instructions: INSTRUCTIONS.txt

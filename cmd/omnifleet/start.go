@@ -38,6 +38,7 @@ const usage = `omnifleet: the fleet's policy, bundles and model routing for Omni
   models      --catalog FILE [--gateway-models FILE]     check model ids against models.dev's
                                                          api.json and the gateway's /v1/models
   resolve     --role ROLE --visibility V [--writer-vendor V]
+              [--route ID] [--harness pi|opencode|vibe]
               [--catalog FILE] [--gateway-models FILE]   choose the role's worker and model; without
                                                          --catalog, models.dev's live catalog
 
@@ -464,6 +465,8 @@ func cmdResolve(ctx context.Context, args []string, e env) error {
 	writer := fs.String("writer-vendor", "", "the vendor that wrote the work a critique reviews; none when there is none")
 	devPath := fs.String("catalog", "", "models.dev api.json; without it, the live catalog, cached for a day")
 	gwPath := fs.String("gateway-models", "", "the gateway's GET /v1/models answer")
+	route := fs.String("route", "", "take only the chain's rungs on this route, e.g. free-pi")
+	harness := fs.String("harness", "", "take only the chain's rungs on this worker harness: pi, opencode or vibe")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -505,6 +508,8 @@ func cmdResolve(ctx context.Context, args []string, e env) error {
 		Private:      vis == visibilityPrivate,
 		Unknown:      vis.unknown(),
 		WriterVendor: writerVendor,
+		Route:        *route,
+		Harness:      *harness,
 	}
 	choice, err := resolve.Resolve(p, in, cat)
 	if err != nil {

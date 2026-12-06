@@ -40,6 +40,10 @@ type File struct {
 // as an Omnigent sub-agent under agents/<profile>/, which its tools.agents declares, so the
 // coordinator starts workers with Omnigent's own sys_session_send and sees them in the Subagents
 // panel. It ships its skills, read from <skillsRoot>/skills.
+//
+// A sub-agent's instructions are in SubAgentInstructions, not AGENTS.md: Claude Code loads the
+// coordinator's bundle as a plugin and takes every Markdown file under agents/ for a Claude
+// subagent, so an AGENTS.md there would offer each worker a second time, running on Claude.
 func Bundles(p policy.Policy, skillsRoot string) ([]File, error) {
 	var files, subAgents []File
 	var workers []string
@@ -54,10 +58,11 @@ func Bundles(p policy.Policy, skillsRoot string) ([]File, error) {
 		dir := "bundles/" + pr.ID + "/"
 		files = append(files, File{Path: dir + "config.yaml", Body: cfg}, File{Path: dir + "AGENTS.md", Body: md})
 		// As a sub-agent the worker is named by its profile, which tools.agents lists.
-		sub := []byte(strings.Replace(string(cfg), "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1))
+		sub := []byte(strings.Replace(string(cfg), "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1) +
+			"instructions: " + SubAgentInstructions + "\n")
 		for _, coord := range coordinators(p) {
 			dir := "bundles/" + coord + "/agents/" + pr.ID + "/"
-			subAgents = append(subAgents, File{Path: dir + "config.yaml", Body: sub}, File{Path: dir + "AGENTS.md", Body: md})
+			subAgents = append(subAgents, File{Path: dir + "config.yaml", Body: sub}, File{Path: dir + SubAgentInstructions, Body: md})
 		}
 		workers = append(workers, pr.ID)
 	}
@@ -79,6 +84,9 @@ func Bundles(p policy.Policy, skillsRoot string) ([]File, error) {
 	}
 	return slices.Concat(coords, files, subAgents, skills), nil
 }
+
+// SubAgentInstructions is the file a sub-agent's instructions are in, which its config.yaml names.
+const SubAgentInstructions = "INSTRUCTIONS.txt"
 
 // coordinators are the ids of the profiles that integrate: the coordinator, which delegates.
 func coordinators(p policy.Policy) []string {
@@ -326,6 +334,8 @@ type hostConfig struct {
 	launchers string
 	secrets   string
 	gateway   map[string]any
+	piDefault string
+	piModels  []string
 	acp       []map[string]any
 	harness   map[string]any
 }
@@ -336,7 +346,16 @@ func (c *hostConfig) add(r policy.Route) {
 		c.harness["claude-native"] = map[string]any{"command": c.launchers + "/" + r.Native.Launcher}
 	case strings.HasPrefix(r.Harness, "acp:"):
 		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
-	case r.Harness == "pi" && c.gateway == nil:
+	case r.Harness == "pi":
+		// Every Pi route's models, under its prefix, are the models Pi may be started on.
+		for _, m := range r.Models {
+			if id := r.Gateway.ModelPrefix + m; !slices.Contains(c.piModels, id) {
+				c.piModels = append(c.piModels, id)
+			}
+		}
+		if c.gateway != nil {
+			return
+		}
 		// One provider for every gateway route: the coordinator sends a model whose prefix selects the
 		// account. The provider names the route's default model only when the route has one.
 		openai := map[string]any{
@@ -346,6 +365,7 @@ func (c *hostConfig) add(r policy.Route) {
 		}
 		if m := Model(r); m != "" {
 			openai["models"] = map[string]any{"default": m}
+			c.piDefault = m
 		}
 		c.gateway = map[string]any{
 			"kind":    "gateway",
@@ -353,6 +373,16 @@ func (c *hostConfig) add(r policy.Route) {
 			"openai":  openai,
 		}
 	}
+}
+
+// inference binds Pi to the gateway provider with the models it may be started on, so the model
+// picker and sys_list_models offer each of them, and a model outside the list is refused.
+func (c *hostConfig) inference() map[string]any {
+	pi := map[string]any{"provider": "gateway", "model_allowlist": c.piModels}
+	if c.piDefault != "" {
+		pi["default_model"] = c.piDefault
+	}
+	return map[string]any{"harnesses": map[string]any{"pi": pi}}
 }
 
 // authCommand reads the host's gateway credential: from the secret store, or from a worker
@@ -386,6 +416,7 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 	doc := map[string]any{}
 	if c.gateway != nil {
 		doc["providers"] = map[string]any{"gateway": c.gateway}
+		doc["inference"] = c.inference()
 	}
 	if len(c.acp) > 0 {
 		doc["acp"] = map[string]any{"agents": c.acp}

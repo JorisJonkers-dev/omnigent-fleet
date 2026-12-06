@@ -36,6 +36,12 @@ type Input struct {
 	// WriterVendor is the vendor that wrote the work a critique reviews. A reviewer must not
 	// agree with a model of the same vendor by construction.
 	WriterVendor string
+	// Route, when set, takes only the chain's rungs on that route: the coordinator asks for one
+	// outright, such as the free pool on Pi.
+	Route string
+	// Harness, when set, takes only the chain's rungs whose worker runs on that harness, by its
+	// short id (pi, opencode or vibe): every role runs on every worker harness.
+	Harness string
 }
 
 // Catalogs are the live model lists, either of which may be nil when it was not fetched.
@@ -67,12 +73,22 @@ func Resolve(p policy.Policy, in Input, cat Catalogs) (Choice, error) {
 	if !ok {
 		return Choice{}, fmt.Errorf("no chain for role %q", in.Role)
 	}
+	if _, ok := p.Route(in.Route); in.Route != "" && !ok {
+		return Choice{}, fmt.Errorf("no route %q", in.Route)
+	}
+	if _, ok := harnessByID(p, in.Harness); in.Harness != "" && !ok {
+		return Choice{}, fmt.Errorf("no worker harness %q", in.Harness)
+	}
 	lists, err := read(cat)
 	if err != nil {
 		return Choice{}, err
 	}
 	var skipped []string
 	for _, rung := range rungs {
+		if why := unasked(p, in, rung); why != "" {
+			skipped = append(skipped, rung.Route+": "+why)
+			continue
+		}
 		choice, why, err := try(p, in, lists, rung)
 		if err != nil {
 			return Choice{}, err
@@ -120,6 +136,31 @@ func try(p policy.Policy, in Input, lists catalogs, rung policy.Rung) (Choice, s
 		Vendor:  family.Vendor,
 		Effort:  rung.Effort,
 	}, "", nil
+}
+
+// unasked is why a rung is not the one the coordinator asked for, or "" when it is.
+func unasked(p policy.Policy, in Input, rung policy.Rung) string {
+	if in.Route != "" && rung.Route != in.Route {
+		return "not route " + in.Route
+	}
+	if in.Harness == "" {
+		return ""
+	}
+	r, _ := p.Route(rung.Route) // try reports a rung on an undeclared route
+	if h, _ := harnessID(p, r.Harness); h != in.Harness {
+		return "not harness " + in.Harness
+	}
+	return ""
+}
+
+// harnessByID is the harness a worker harness id runs, and whether the fleet declares it.
+func harnessByID(p policy.Policy, id string) (string, bool) {
+	for _, wh := range p.Profiles.WorkerHarnesses {
+		if wh.ID == id {
+			return wh.Harness, true
+		}
+	}
+	return "", false
 }
 
 // refusal is why a rung may not run this work at all: the data rules and the reviewer's
