@@ -188,13 +188,20 @@ func TestAHostConfigGrantsEveryWorkerTheToolchainsReadOnly(t *testing.T) {
 		t.Fatal("a host without tools_root got sandbox grants")
 	}
 	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/tools"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and write only their workspace"} {
+	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and uv's Pythons and write only their workspace"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
 	}
 	if strings.Contains(cfg, "write_paths") {
 		t.Errorf("the host config grants a writable path:\n%s", cfg)
+	}
+}
+
+func TestAHostConfigGrantsUVsPythonsBesideTheToolchains(t *testing.T) {
+	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "laptop", Name: "m", ToolsRoot: "/Users/w/.local/share/mise"}, HostOptions{Launchers: "/l"}))
+	if !strings.Contains(cfg, "- /Users/w/.local/share/mise\n            - /Users/w/.local/share/uv\n") {
+		t.Fatalf("uv's Pythons are not readable:\n%s", cfg)
 	}
 }
 
