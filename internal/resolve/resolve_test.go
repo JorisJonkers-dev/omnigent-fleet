@@ -65,6 +65,7 @@ func fleet() policy.Policy {
 			{ID: "free", Harness: "pi", Path: "gateway", DataScope: "public", Status: "unverified", Gateway: &policy.Gateway{ModelPrefix: "free/"}},
 			{ID: "off-route", Harness: "pi", Path: "gateway", DataScope: "any", Status: "disabled", Gateway: &policy.Gateway{ModelPrefix: "off/"}},
 			{ID: "vibe", Harness: "acp:vibe", Path: "native", DataScope: "any", Status: "unverified", Native: &policy.Native{Launcher: "vibe-acp"}},
+			{ID: "plans", Harness: "acp:vibe", Path: "native", DataScope: "any", Status: "unverified", Native: &policy.Native{Launcher: "vibe-acp"}, Models: []string{"plan/codestral-2", "plan/mistral-medium-3", "mistral-medium-2"}},
 			{ID: "orphan-runner", Harness: "acp:ghost", Path: "native", DataScope: "any", Status: "unverified", Native: &policy.Native{Provider: "opencode"}},
 		}},
 		Profiles: policy.Profiles{
@@ -97,6 +98,7 @@ func fleet() policy.Policy {
 				"public-st":  {{Route: "free", Family: "glm-flash"}, {Route: "api", Family: "mistral-medium"}},
 				"off-start":  {{Route: "off-route", Family: "glm-flash"}, {Route: "api", Family: "mistral-medium"}},
 				"gap":        {{Route: "vibe", Family: "glm-flash"}, {Route: "go", Family: "glm-flash"}},
+				"plan":       {{Route: "plans", Family: "mistral-medium"}},
 				"gap-w":      {{Route: "api", Family: "mistral-medium"}, {Route: "go", Family: "glm-flash"}},
 				"no-family":  {{Route: "go", Family: "mistral-large"}, {Route: "api", Family: "mistral-large"}},
 				"orphan":     {{Route: "orphan-runner", Family: "deepseek-flash"}, {Route: "go", Family: "glm-flash"}},
@@ -236,6 +238,12 @@ func TestResolveWalksTheChainUntilAModelIsUsable(t *testing.T) {
 				Route: "go", Harness: "opencode", Profile: "opencode-gap", Model: "opencode-go/glm-5.10-flash", Vendor: "glm",
 				Skipped: []string{"vibe: no catalog for route"},
 			},
+		},
+		{
+			name: "a native route without a provider is read from the models it declares, by its own name",
+			in:   Input{Role: "plan"},
+			cat:  Catalogs{},
+			want: Choice{Route: "plans", Harness: "vibe", Profile: "vibe-plan", Model: "plan/mistral-medium-3", Vendor: "mistral"},
 		},
 		{
 			name: "a gateway rung without the gateway list is skipped",

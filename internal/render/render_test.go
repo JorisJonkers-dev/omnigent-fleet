@@ -250,7 +250,7 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"command: /l/claude", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: vibe-api/mistral-medium"} {
+	for _, want := range []string{"command: /l/claude", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: free/glm-5.3-flash"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
@@ -262,9 +262,13 @@ func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 
 func TestAHostConfigOmitsTheDefaultModelWhenTheFirstGatewayRouteNamesNone(t *testing.T) {
 	p := repoPolicy(t)
-	p.Routes.Routes[2].DefaultModel = "" // vibe-api, the first gateway route the host config reads
+	for i := range p.Routes.Routes {
+		if p.Routes.Routes[i].ID == "free-pi" { // the Pi route the host config reads
+			p.Routes.Routes[i].DefaultModel = ""
+		}
+	}
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	if strings.Contains(cfg, "mistral-medium") || strings.Contains(cfg, "models:") {
+	if strings.Contains(cfg, "glm-5.3-flash") || strings.Contains(cfg, "models:") {
 		t.Fatalf("the provider names a default model where the route names none:\n%s", cfg)
 	}
 	if !strings.Contains(cfg, "wire_api: chat") {

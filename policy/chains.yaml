@@ -24,7 +24,7 @@ families:
 # harness's own default. The reviewer runs high on its first rung: a second opinion is worth the
 # tokens, and it is the one role that must not agree by accident.
 chains:
-  scout:     [{route: opencode-go, family: qwen-flash}, {route: vibe-api, family: mistral-medium}, {route: free, family: glm-flash}]
-  research:  [{route: opencode-go, family: minimax-flash}, {route: vibe-api, family: mistral-medium}, {route: free, family: deepseek-flash}]
-  implement: [{route: opencode-go, family: glm-flash, effort: high}, {route: vibe-api, family: codestral}, {route: free, family: deepseek-flash}]
-  critique:  [{route: opencode-go, family: deepseek-flash, effort: high}, {route: vibe-api, family: mistral-large}, {route: opencode-go, family: glm-flash}]
+  scout:     [{route: opencode-go, family: qwen-flash}, {route: vibe, family: mistral-medium}, {route: free, family: glm-flash}, {route: free-pi, family: glm-flash}]
+  research:  [{route: opencode-go, family: minimax-flash}, {route: vibe, family: mistral-medium}, {route: free, family: deepseek-flash}, {route: free-pi, family: deepseek-flash}]
+  implement: [{route: opencode-go, family: glm-flash, effort: high}, {route: vibe, family: codestral}, {route: free, family: deepseek-flash}, {route: free-pi, family: deepseek-flash}]
+  critique:  [{route: opencode-go, family: deepseek-flash, effort: high}, {route: vibe, family: mistral-medium}, {route: opencode-go, family: glm-flash}]

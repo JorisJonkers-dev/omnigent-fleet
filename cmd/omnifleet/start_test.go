@@ -355,12 +355,12 @@ func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 	}
 	both := h.write("both.json", catalogFor("opencode", "opencode-go"))
 	h.expect(0, "models", "--policy", policyDir, "--catalog", both)
-	if !strings.Contains(h.out.String(), "every checked model is listed") || !strings.Contains(h.errOut.String(), "route vibe-api not checked") {
+	if !strings.Contains(h.out.String(), "every checked model is listed") || !strings.Contains(h.errOut.String(), "route free-pi not checked") {
 		t.Fatalf("stdout %q stderr %q", h.out.String(), h.errOut.String())
 	}
 	gw := h.write("gw.json", `{"data":[]}`)
 	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", both, "--gateway-models", gw)
-	if !strings.Contains(h.out.String(), "vibe-api/") {
+	if !strings.Contains(h.out.String(), "free/") {
 		t.Fatal(h.out.String())
 	}
 	h.expectErr("needs --catalog", "models", "--policy", policyDir)
@@ -393,7 +393,7 @@ func TestResolvePrintsTheModelItsChainChooses(t *testing.T) {
 		}
 	}
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "research", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
-	if !strings.Contains(h.out.String(), `"model": "vibe-api/mistral-medium-9"`) || !strings.Contains(h.out.String(), "opencode-go: no model of family minimax-flash") {
+	if !strings.Contains(h.out.String(), `"model": "litellm-vibe-cli/mistral-medium"`) || !strings.Contains(h.out.String(), "opencode-go: no model of family minimax-flash") {
 		t.Fatalf("a skipped rung is not reported:\n%s", h.out.String())
 	}
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--visibility", "private", "--catalog", dev, "--gateway-models", gateway)
@@ -424,8 +424,14 @@ func TestResolveRefusesWhatItCannotChoose(t *testing.T) {
 	h.expectErr("models.dev catalog", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", h.write("bad.json", "nope"))
 	empty := h.write("empty.json", `{"opencode-go":{"models":{}}}`)
 	freeOnly := h.write("gw-free.json", `{"data":[{"id":"free/glm-5.3-flash"}]}`)
-	h.expectErr("public route for a private repository", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "private", "--catalog", empty, "--gateway-models", freeOnly)
-	h.expectErr("visibility unknown", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "unknown", "--catalog", empty, "--gateway-models", freeOnly)
+	// Work that may not go public never reaches a free model: with only free models listed, the
+	// scout falls to the Vibe plans, whose models the route declares.
+	for _, visibility := range []string{"private", "unknown"} {
+		h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", visibility, "--catalog", empty, "--gateway-models", freeOnly)
+		if !strings.Contains(h.out.String(), `"route": "vibe"`) || strings.Contains(h.out.String(), "free/") {
+			t.Fatalf("%s work reached a free model or no fallback:\n%s", visibility, h.out.String())
+		}
+	}
 }
 
 func TestTheTokenFallsBackToTheStoredLogin(t *testing.T) {
