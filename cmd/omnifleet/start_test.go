@@ -217,7 +217,9 @@ func TestRenderReportsAndRemovesBundlesNoProfileDeclares(t *testing.T) {
 func TestRenderFailsOnAnInvalidPolicyAnUnrenderableOneAndUnwritableOutput(t *testing.T) {
 	h := newHarness(t)
 	h.expectErr("findings", "render", "--policy", copyPolicy(t, "status: unverified", "status: maybe"))
-	h.expectErr("has no host", "render", "--policy", copyPolicy(t, "gateway: https://litellm.jorisjonkers.dev/v1", "gateway: \"%zz\""))
+	h.expectErr("findings", "render", "--policy", copyPolicy(t, "gateway: https://litellm.jorisjonkers.dev/v1", "gateway: \"%zz\""))
+	// A valid policy outside the repository has no coordinator skill to ship.
+	h.expectErr("supervisor skill", "render", "--policy", copyPolicy(t, "status: unverified", "status: unverified"))
 	fileOut := h.write("a-file", "")
 	h.expect(1, "render", "--policy", policyDir, "--out", fileOut)
 	dirOut := t.TempDir()

@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -71,6 +72,7 @@ func Validate(p Policy, inv *Inventory) []Finding {
 	for _, pr := range p.Profiles.Profiles {
 		checkProfile(p, pr, profileIDs, add)
 	}
+	checkEndpoints(p, add)
 	checkRoles(p, add)
 	checkChains(p, add)
 	if inv != nil {
@@ -80,6 +82,16 @@ func Validate(p Policy, inv *Inventory) []Finding {
 }
 
 type adder func(where, format string, args ...any)
+
+// checkEndpoints refuses an endpoint that names no host: the host config and the workers' model
+// traffic go there.
+func checkEndpoints(p Policy, add adder) {
+	for _, name := range slices.Sorted(maps.Keys(p.Routes.Endpoints)) {
+		if u, err := url.Parse(p.Routes.Endpoints[name]); err != nil || u.Hostname() == "" {
+			add("endpoint/"+name, "%q has no host", p.Routes.Endpoints[name])
+		}
+	}
+}
 
 func checkRoute(p Policy, r Route, seen map[string]bool, add adder) {
 	where := "route/" + r.ID

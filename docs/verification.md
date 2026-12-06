@@ -104,7 +104,7 @@ meter again. List the model only when the meter did not move.
 - OpenCode 2.4.4 is installed; Omnigent 0.24.0 accepts `>=2.0.18,<2.1.0`. Either pin OpenCode
   2.0.x on the hosts, or wait for an Omnigent release that accepts 2.4.
 - Not yet confirmed against the running system: that Pi sends a bundle's full model id
-  (`free/…`) through the one gateway provider; the egress rule form `* host/**`; and
+  (`free/…`) through the one gateway provider; and
   that an empty `write_paths` makes the workspace read-only.
 - Pi was removed from agent-kit before (#1053) for missing permission prompts, a confined launch
   failure on macOS, and spend attribution. Here Omnigent's sandbox confines it and each route has
