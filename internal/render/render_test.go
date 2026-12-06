@@ -318,3 +318,60 @@ func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
 		t.Errorf("%d gateway providers, want 1:\n%s", n, cfg)
 	}
 }
+
+func TestTheCoordinatorDeclaresEveryWorkerAsAnOmnigentSubAgent(t *testing.T) {
+	p := repoPolicy(t)
+	files, err := Bundles(p, "../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := find(files, "bundles/supervisor/config.yaml")
+	if !strings.Contains(cfg, "tools:\n    agents:\n") {
+		t.Fatalf("the coordinator declares no sub-agents:\n%s", cfg)
+	}
+	for _, pr := range p.Profiles.Profiles {
+		if pr.Integration {
+			continue
+		}
+		if !strings.Contains(cfg, "        - "+pr.ID+"\n") {
+			t.Errorf("tools.agents lacks %s", pr.ID)
+		}
+		dir := "bundles/supervisor/agents/" + pr.ID + "/"
+		sub, own := find(files, dir+"config.yaml"), find(files, "bundles/"+pr.ID+"/config.yaml")
+		// The sub-agent is the registered worker under its profile's name, and nothing else differs.
+		if sub != strings.Replace(own, "name: "+BundlePrefix+pr.ID+"\n", "name: "+pr.ID+"\n", 1) || sub == own {
+			t.Errorf("%sconfig.yaml is not the worker named %s:\n%s", dir, pr.ID, sub)
+		}
+		if find(files, dir+"AGENTS.md") != find(files, "bundles/"+pr.ID+"/AGENTS.md") {
+			t.Errorf("%sAGENTS.md differs from the worker's", dir)
+		}
+	}
+	if worker := find(files, "bundles/pi-implement/config.yaml"); strings.Contains(worker, "agents:") {
+		t.Errorf("a worker declares sub-agents:\n%s", worker)
+	}
+}
+
+func TestTheCoordinatorIsToldToDelegateThroughOmnigentNotToActAsAWorker(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	md := find(files, "bundles/supervisor/AGENTS.md")
+	for _, want := range []string{"sys_session_send", "fleet-routing", "no trailer"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("the coordinator's AGENTS.md lacks %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "You are one worker") {
+		t.Errorf("the coordinator gets a worker's instructions:\n%s", md)
+	}
+}
+
+func TestBundlesFailWhenTheCoordinatorNamesAnUnknownRoute(t *testing.T) {
+	p := repoPolicy(t)
+	for i := range p.Profiles.Profiles {
+		if p.Profiles.Profiles[i].Integration {
+			p.Profiles.Profiles[i].Routes = []string{"ghost"}
+		}
+	}
+	if _, err := Bundles(p, "../.."); err == nil || !strings.Contains(err.Error(), "unknown route ghost") {
+		t.Fatalf("err = %v", err)
+	}
+}

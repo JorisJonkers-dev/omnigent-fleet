@@ -1,11 +1,12 @@
 ---
 name: fleet-routing
-description: Route a task to a fleet worker session — which role does it, and how `omnifleet resolve` and `dispatch` pick the model. Use whenever you are about to delegate work to a worker, or to dispatch a fleet job.
+description: Route a task to a fleet worker — which worker takes it, which model it runs, and which Omnigent tool starts it. Use whenever you are about to delegate work to a worker.
 ---
 
 # Fleet routing
 
-One role per task. Resolve first, dispatch second. Never loop silently.
+One worker per task. Choose the model first, then start the worker with Omnigent's own tools.
+Never loop silently.
 
 ## Choose the role
 
@@ -19,51 +20,61 @@ One role per task. Resolve first, dispatch second. Never loop silently.
 - Send a critic when a diff needs an independent review.
 - Do not split a task so small that coordinating it costs more than doing it.
 
-## Resolve the model
+## Choose the model
 
-- Run `omnifleet resolve --role <role> --visibility <public|private|unknown> --catalog
-  models.dev.json` before every dispatch, and take `model`, `profile` and `effort` from its JSON.
+- Run `omnifleet resolve --role <role> --visibility <public|private|unknown>` before every
+  delegation. It reads the fleet's chains and the live models.dev catalog, and prints the JSON
+  of its choice: `profile` (the worker), `model`, `effort` and `vendor`.
 - Name the repository's visibility on every call. `unknown` counts as `private`: both refuse a
   route that may keep the prompts.
-- Never name a model id from memory, from an earlier dispatch, or from this file. Catalogs move;
-  resolve again.
+- Never name a model id from memory, from an earlier delegation, or from this file. Catalogs
+  move; resolve again.
+- OpenCode and Pi workers list no models before they start, so `sys_list_models` is empty for
+  them. The model resolve chose is the one to pass.
 
-## Dispatch
+## Start the worker
 
-- Pass the model resolve chose: `omnifleet dispatch --profile <profile> --model <model>
-  --visibility <public|private|unknown> …`. A worker job without `--model` is refused, because a
-  worker bundle pins none and the harness's default was never checked against this repository.
-- Pass `--writer-vendor none` for every role but the critic: there is no writer to steer clear of.
+- Start the worker on this host with `sys_session_send`: `agent` is the `profile` resolve chose,
+  `title` names the task, and `args` carries the brief as `input`, the chosen `model`, and
+  `reasoning_effort` when resolve gave an `effort`. The worker shows in the Subagents panel.
+- Read its result with `sys_session_get_history`. Send a follow-up to the same worker with
+  `sys_session_send` and its `session_id`. Close it with `sys_session_close` when done.
+- Heavy work (builds, integration tests, long implementation) goes to the desktop when it is
+  online. Find the host id with `omnifleet hosts` and the worker's agent id (`fleet-<profile>`)
+  with `sys_agent_list`, then start it with `sys_session_create`: `agent_id`, `placement: host`,
+  `host_id`, an absolute `workspace` on that host, `model`, `reasoning_effort` and the brief as
+  `message`. When the desktop is offline, run the work here and say so.
 
 ## Write the brief
 
-- Name the paths the implementer may change, the check that decides acceptance, and the report
-  format.
+- Name the repository, the base commit, the paths the implementer may change, the check that
+  decides acceptance, and the report format.
 - Implementers have no open web. When one needs documentation, send a research worker and hand
   its answer to the implementer.
 - Give the critic the diff and the acceptance criteria, and nothing else.
 
 ## Review
 
-- The critic always runs on another vendor than the implementer: pass the implementer's vendor,
-  from its resolve output, as `--writer-vendor`. A critic dispatch without it is refused, and so
-  is a model of the writer's vendor or one no family in `policy/chains.yaml` places. For work you
-  wrote yourself, pass `--writer-vendor anthropic`.
+- The critic always runs on another vendor than the implementer: resolve the critic with
+  `--writer-vendor <vendor>`, the implementer's `vendor` from its resolve output. Resolve refuses
+  a critic without it. For work you wrote yourself, pass `--writer-vendor anthropic`.
 - Fresh context, no shared conclusions. The critic reports each finding as blocking or not, with
   evidence, and fixes nothing.
 
 ## Fix loop
 
 - At most 5 rounds.
-- Rounds 4 and 5 move one rung up: higher effort first, then the next rung in
-  `policy/chains.yaml`.
+- Rounds 4 and 5 move one rung up: higher effort first, then the next rung in the resolve output's
+  `skipped` order.
 - After round 5, stop and decide yourself: accept with the debt written down, re-plan, or ask the
   owner.
 
 ## Accept the output
 
-- Output counts only when it is non-empty and its check passes.
+- Output counts only when it is non-empty and its check passes. Run the check yourself.
 - An empty or truncated report is a failure, not a success. Send the task again or escalate.
+- You commit what you accept, as the owner. No commit, pull request or issue credits an agent, a
+  model or a provider.
 
 ## Boundaries
 

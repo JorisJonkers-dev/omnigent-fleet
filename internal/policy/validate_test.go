@@ -45,7 +45,6 @@ func base() (Policy, Inventory) {
 			Families: map[string]Family{"f": {Vendor: "v", Match: []string{"f-*"}}},
 			Chains:   map[string][]Rung{"look": {{Route: "paid", Family: "f", Effort: "high"}}},
 		},
-		Placement: Placement{JobKinds: map[string]JobKind{"heavy": {Prefer: []string{"desktop"}, Fallback: []string{"managed"}}}},
 	}
 	inv := Inventory{Hosts: []Host{
 		{Role: "desktop", OS: "linux", Sandbox: "linux_bwrap", WorkspaceRoot: "/w", ToolsRoot: "/w/tools"},
@@ -119,9 +118,6 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a worker that writes with the open web", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[1].Network = "web" }, "write access with the open web"},
 		{"an integrating worker", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Integration = true }, "only the coordinator"},
 		{"a coordinator that does not integrate", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[2].Integration = false }, "only the coordinator"},
-		{"an unknown placement role", func(p *Policy, _ *Inventory) {
-			p.Placement.JobKinds["heavy"] = JobKind{Prefer: []string{"desktop"}, Fallback: []string{"cloud"}}
-		}, "unknown host role"},
 		{"a duplicate inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts = append(inv.Hosts, inv.Hosts[0]) }, "duplicate host role"},
 		{"an unknown inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts[0].Role = "server" }, "unknown host role"},
 		{"a managed host outside a pod", func(_ *Policy, inv *Inventory) { inv.Hosts[2].Sandbox = "linux_bwrap" }, "runs in a pod"},

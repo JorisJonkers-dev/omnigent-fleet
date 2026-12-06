@@ -1,4 +1,4 @@
-# Model chains: which live model a role runs, chosen per dispatch.
+# Model chains: which live model a role runs, chosen per delegation.
 #
 # No profile pins a model, so nothing here is a model id either. A family names a line of models
 # and the vendor whose catalog lists it; the newest id in the live catalog that matches one of

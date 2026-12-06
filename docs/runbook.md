@@ -66,8 +66,8 @@ written into the service definition. A change to `worker.env` takes effect at th
 start.
 
 The service runs while you are logged in: the host's secrets live in the login Keychain or the
-Secret Service, which unlock at login. Both hosts are `always_on: false`, and placement falls back
-when one is offline.
+Secret Service, which unlock at login. Both hosts are `always_on: false`; when the desktop is
+offline, the coordinator runs the work on its own host.
 
 Step 6 finds this machine in `omnifleet hosts` by its hostname, writes its id to the `host_id` of
 the `--role` entry in the private inventory, and commits and pushes that repository. `omnifleet`
@@ -88,43 +88,30 @@ anything or the bundles changed since this machine last registered them, and the
 `no drift`. `omnigent agent add` replaces an agent of the same name in place. The agents are the
 owner's own (`GET /v1/agents?scope=user`); the server's built-in agents are not compared.
 
-## 4. Dispatch a job
+## 4. Delegate through the supervisor
+
+Open a session on the `fleet-supervisor` agent, on a host, and give it the goal. It starts each
+worker as an Omnigent sub-agent with `sys_session_send`, which shows it in the Subagents panel,
+and sends heavy work to the desktop with `sys_session_create`. Its `fleet-routing` skill says
+which worker takes a task.
+
+Before each delegation it runs `omnifleet resolve`, which `install.sh --apply` builds into
+`~/.local/bin`; `worker.env` points it at this clone's `policy/` and the private inventory:
 
 ```sh
-cat > task.json <<'JSON'
-{"id": "fix-123", "repository": "JorisJonkers-dev/example", "base_commit": "<40 hex>",
- "branch": "fix/123", "goal": "…", "paths": ["internal/x"], "checks": ["task test"]}
-JSON
-omnifleet resolve --role implement --visibility private --catalog models.dev.json
-omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
-  --visibility private --effort <effort> --envelope task.json --dry-run
-omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
-  --visibility private --effort <effort> --envelope task.json
+omnifleet resolve --role implement --visibility private
+omnifleet resolve --role critique --visibility private --writer-vendor <vendor>
 ```
 
-Resolve first, every dispatch: the catalog moves. Take `profile`, `model` and `effort` from
-resolve's JSON output. Dispatch refuses a worker job without `--model`, because a worker bundle
-pins no model and the harness's default was never checked against the repository.
+Resolve reads the live models.dev catalog, cached for a day under `~/.cache/omnifleet`, and prints
+the worker (`profile`), `model`, `effort` and `vendor` as JSON. `--visibility` is required:
+`public`, `private` or `unknown`, and `unknown` counts as `private`, so no route that may keep
+prompts sees it. A critique names the vendor of the work it reviews, from the implementer's
+resolve output, and resolve picks a model of another vendor. `none` means there is no writer to
+steer clear of.
 
-`--visibility` is required on both commands: `public`, `private` or `unknown`. Resolve and
-placement refuse a public-only route or profile for a private repository, and `unknown` counts as
-`private`.
-
-A critique job also names the vendor that wrote the work it reviews:
-
-```sh
-omnifleet resolve --role critique --visibility private --writer-vendor <vendor> --catalog models.dev.json
-omnifleet dispatch --inventory "$inv" --kind heavy --profile <profile> --model <model> \
-  --visibility private --writer-vendor <vendor> --envelope task.json
-```
-
-`--writer-vendor` is the vendor of the implementer's model, from its resolve output; it is
-required for a critique and accepted in any case. `none` means there is no writer to steer clear
-of, which is what the other roles pass. Dispatch refuses a critique whose model is the writer's
-vendor, and one no family in `policy/chains.yaml` places.
-
-`max_turns` and `max_minutes` are optional. A job without them runs until it finishes; spend is
-capped per account in the gateway, not per job.
+OpenCode and Pi list no models before a session starts, so Omnigent's model picker shows only
+"default" for them. The coordinator passes resolve's model with each delegation instead.
 
 ## 5. Change the policy
 

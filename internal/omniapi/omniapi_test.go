@@ -2,7 +2,6 @@ package omniapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -56,40 +55,6 @@ func TestHostsAreListedWithTheBearerToken(t *testing.T) {
 	}
 }
 
-func TestASessionIsCreatedMessagedReadAndInterrupted(t *testing.T) {
-	c, f := serve(t, map[string]string{
-		"POST /v1/sessions":           `{"id":"s1"}`,
-		"POST /v1/sessions/s1/events": ``,
-		"GET /v1/sessions/s1":         `{"id":"s1","status":"running","runner_online":true}`,
-	})
-	ctx := t.Context()
-	id, err := c.CreateSession(ctx, SessionRequest{AgentID: "a", Title: "t", HostID: "h1", Workspace: "/w/t"})
-	if err != nil || id != "s1" {
-		t.Fatalf("id = %q, err = %v", id, err)
-	}
-	if err := c.SendMessage(ctx, id, "hello"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Interrupt(ctx, id); err != nil {
-		t.Fatal(err)
-	}
-	s, err := c.Session(ctx, id)
-	if err != nil || s.Status != "running" || !s.RunnerOnline {
-		t.Fatalf("session = %+v, err = %v", s, err)
-	}
-	var created map[string]any
-	_ = json.Unmarshal([]byte(f.bodies[0]), &created)
-	if created["host_id"] != "h1" || created["workspace"] != "/w/t" || created["host_type"] != nil {
-		t.Fatalf("create body = %s", f.bodies[0])
-	}
-	if !strings.Contains(f.bodies[1], `"input_text"`) || !strings.Contains(f.bodies[1], "hello") {
-		t.Fatalf("message body = %s", f.bodies[1])
-	}
-	if f.bodies[2] != `{"type":"interrupt"}` {
-		t.Fatalf("interrupt body = %s", f.bodies[2])
-	}
-}
-
 func TestAgentsAndTheirConfigAreRead(t *testing.T) {
 	c, f := serve(t, map[string]string{
 		"GET /v1/agents":            `{"data":[{"id":"ag1","name":"fleet-x"}]}`,
@@ -132,23 +97,13 @@ func TestTransportAndDecodeFailuresAreReturned(t *testing.T) {
 	if _, err := worse.Hosts(t.Context()); err == nil {
 		t.Error("no error for a URL that cannot be built")
 	}
-	if _, err := c.CreateSession(t.Context(), SessionRequest{}); err == nil {
+	if _, err := c.AgentConfig(t.Context(), "missing"); err == nil {
 		t.Error("no error for a route the server does not answer")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := c.Hosts(ctx); err == nil {
 		t.Error("no error for a cancelled context")
-	}
-}
-
-func TestAnUnmarshalableRequestIsRefusedBeforeSending(t *testing.T) {
-	c, f := serve(t, map[string]string{})
-	if err := c.do(t.Context(), http.MethodPost, "/x", func() {}, nil); err == nil {
-		t.Fatal("no error for a body JSON cannot encode")
-	}
-	if len(f.requests) != 0 {
-		t.Fatal("the request was sent")
 	}
 }
 

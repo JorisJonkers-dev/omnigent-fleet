@@ -73,13 +73,6 @@ func Validate(p Policy, inv *Inventory) []Finding {
 	}
 	checkRoles(p, add)
 	checkChains(p, add)
-	for name, kind := range p.Placement.JobKinds {
-		for _, role := range slices.Concat(kind.Prefer, kind.Fallback) {
-			if !slices.Contains(vocab().roles, role) {
-				add("placement/"+name, "unknown host role %q", role)
-			}
-		}
-	}
 	if inv != nil {
 		checkInventory(*inv, add)
 	}
@@ -200,7 +193,7 @@ func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
 
 // checkProfileRoutes checks that every route of a profile exists and shares the first one's
 // harness, and returns the first route. Pricing and data scope may differ: the profile carries
-// routes of mixed scope, and the model chosen per dispatch decides what may be sent.
+// routes of mixed scope, and the model chosen per delegation decides what may be sent.
 func checkProfileRoutes(p Policy, pr Profile, where string, add adder) Route {
 	var first Route
 	for i, id := range pr.Routes {

@@ -1,4 +1,4 @@
-// Package policy reads the fleet's declarations (routes, profiles, placement and the machine
+// Package policy reads the fleet's declarations (routes, profiles, model chains and the machine
 // inventory) and checks them against each other. It does no I/O beyond reading the files it is
 // pointed at, so every rule is a pure function of the documents.
 package policy
@@ -135,7 +135,7 @@ type Chains struct {
 
 // Expand appends one generated profile per worker harness and role, named `<harness>-<role>`.
 // A profile's routes are every route of its harness that is not disabled, in file order, so a
-// profile carries no model: dispatch chooses one, per job.
+// profile carries no model: the coordinator chooses one, per task.
 func (p *Policy) Expand() {
 	for _, wh := range p.Profiles.WorkerHarnesses {
 		routes := p.harnessRoutes(wh.Harness)
@@ -164,19 +164,6 @@ func (p *Policy) harnessRoutes(harness string) []string {
 		}
 	}
 	return ids
-}
-
-// JobKind is where one kind of job prefers to run, and where it may go instead.
-type JobKind struct {
-	Prefer   []string `yaml:"prefer"`
-	Fallback []string `yaml:"fallback"`
-}
-
-// Placement is policy/placement.yaml. Its `rules` are prose for people: each is enforced by
-// the placement package, and the text is kept so a reader sees them beside the job kinds.
-type Placement struct {
-	JobKinds map[string]JobKind  `yaml:"job_kinds"`
-	Rules    []map[string]string `yaml:"rules"`
 }
 
 // Host is one machine of the inventory.
@@ -208,10 +195,9 @@ type Inventory struct {
 
 // Policy is every declaration of the policy directory.
 type Policy struct {
-	Routes    Routes
-	Profiles  Profiles
-	Chains    Chains
-	Placement Placement
+	Routes   Routes
+	Profiles Profiles
+	Chains   Chains
 }
 
 // Route returns the route with the id given.
@@ -234,7 +220,7 @@ func (p Policy) Profile(id string) (Profile, bool) {
 	return Profile{}, false
 }
 
-// Load reads routes.yaml, profiles.yaml, chains.yaml and placement.yaml from dir.
+// Load reads routes.yaml, profiles.yaml and chains.yaml from dir.
 func Load(dir string) (Policy, error) {
 	var p Policy
 	if err := decodeFile(filepath.Join(dir, "routes.yaml"), &p.Routes); err != nil {
@@ -244,9 +230,6 @@ func Load(dir string) (Policy, error) {
 		return Policy{}, err
 	}
 	if err := decodeFile(filepath.Join(dir, "chains.yaml"), &p.Chains); err != nil {
-		return Policy{}, err
-	}
-	if err := decodeFile(filepath.Join(dir, "placement.yaml"), &p.Placement); err != nil {
 		return Policy{}, err
 	}
 	p.Expand()

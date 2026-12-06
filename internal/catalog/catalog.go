@@ -109,7 +109,7 @@ func checkGateway(r policy.Route, gw []string) []Problem {
 }
 
 // Providers is every usable model id of each provider, by provider id: an id models.dev marks
-// deprecated, or serves without tool calls, is left out. Dispatch picks a family's newest model
+// deprecated, or serves without tool calls, is left out. Resolve picks a family's newest model
 // from it, so no hand-kept model list can go stale.
 func Providers(modelsDevJSON []byte) (map[string][]string, error) {
 	var dev modelsDev

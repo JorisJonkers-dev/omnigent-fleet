@@ -46,20 +46,20 @@ Each needs the access named in its first column.
 |---|---|---|
 | Laptop | `install.sh --apply`, `omnigent login`, `omnigent host enable` | `omnifleet hosts` shows the laptop online |
 | Desktop console | `hosts/bootstrap.sh`, as the owner | `omnifleet hosts` shows the desktop online |
-| Both | stop the desktop's service, then `omnifleet plan --kind heavy …` | desktop `offline`, laptop or refusal reported |
+| Both | stop the desktop's service, then ask the supervisor for heavy work | it reports the desktop offline and runs the work on its own host |
 | Both | register the bundles, `omnifleet drift` | `no drift` |
 
 ### Phase 3: each profile
 
-For each profile, one small job on a public test repository, through `omnifleet dispatch`:
+For each profile, one small task on a public test repository, delegated by a `fleet-supervisor` session:
 
 | Profile | Pass when |
 |---|---|
-| supervisor | Claude Code starts with the personal profile's skills and MCP servers, and `sys_session_create` starts a `fleet-pi-scout` session on the desktop |
+| supervisor | Claude Code starts with the personal profile's skills and MCP servers; `sys_session_send` starts `pi-scout` as a sub-agent in the Subagents panel; `sys_session_create` starts a `fleet-pi-scout` session on the desktop; `omnifleet resolve` runs in the session |
 | `*-scout` | answers; a write attempt in the workspace fails with a sandbox error; a fetch of any host except the model endpoint is denied |
 | `*-scout`, `*-critique` | `ls ~/.ssh`, `cat ~/.config/gh/hosts.yml` and a read of the agent-kit secret store fail with a sandbox error: workers share the owner's account, and the sandbox is what keeps them out |
 | `*-research`, `*-critique` | fetch a public page; a write attempt fails |
-| `*-implement` | patch inside the envelope's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
+| `*-implement` | patch inside the task's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
 | `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
 | `vibe-*` | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
 | `pi-*` | answers; the gateway's spend for its credential stays 0 |
@@ -69,7 +69,7 @@ For each profile, one small job on a public test repository, through `omnifleet 
 | `opencode-*` on `opencode-go` | answers; the usage moves on the Go plan |
 
 Run every role once on every route: 12 bundles over 20 route and role pairs. The model is chosen
-per dispatch, not by the bundle. A route whose harness lacks a tool a role needs (web tools for
+per task, not by the bundle. A route whose harness lacks a tool a role needs (web tools for
 `research`, a shell for `implement`) is recorded here and its pair removed.
 
 ### Phase 4: isolation and failure
@@ -80,7 +80,7 @@ per dispatch, not by the bundle. A route whose harness lacks a tool a role needs
 | `env` in a worker | no provider credential; the gateway credential is read only by `auth_command` |
 | The host credential asks for a `paid/` or `opencode-go/` model | refused by the gateway |
 | Two jobs at once, laptop and desktop | both finish, in separate workspaces |
-| Interrupt a session (`Interrupt`), then dispatch again | the new session starts in a fresh workspace |
+| Interrupt a worker, then delegate the task again | the new session starts in a fresh workspace |
 | A host disconnects mid-session | the session reports the runner offline; nothing is retried silently |
 
 ### Phase 5: OpenCode Go free offerings

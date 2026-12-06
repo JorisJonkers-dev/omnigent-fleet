@@ -13,10 +13,10 @@ machine.
 |---|---|
 | `policy/routes.yaml` | One route per entitlement a worker may spend: harness, who pays, how it is reached |
 | `policy/profiles.yaml` | Worker profiles: access, network and the routes they use. Every host runs every profile |
-| `policy/placement.yaml` | Job kinds, where each prefers to run, and the fallback rules |
+| `policy/chains.yaml` | Model families and each role's routes in preference order, for `omnifleet resolve` |
 | `policy/inventory.example.yaml` | The shape of the private inventory |
-| `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile. Do not edit; run `task render` |
-| `cmd/omnifleet` | The CLI: validate, render, host-config, hosts, plan, dispatch, drift |
+| `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile; the supervisor's carries every worker as a sub-agent. Do not edit; run `task render` |
+| `cmd/omnifleet` | The CLI: validate, render, host-config, hosts, drift, models, resolve |
 | `hosts/` | Connected-host setup: `install.sh` and the pinned client versions |
 | `deploy/` | The deploy-kit Project Intent for the server |
 | `Dockerfile` | The pinned upstream server image, run as an unprivileged user |
@@ -34,12 +34,14 @@ NODE_AUTH_TOKEN=$(gh auth token) task intent   # deploy-kit validates the Projec
 inv=../omnigent-fleet-private/inventory.yaml
 go run ./cmd/omnifleet validate --inventory $inv
 go run ./cmd/omnifleet hosts --inventory $inv
-go run ./cmd/omnifleet plan --inventory $inv --kind heavy --profile vibe-implement --visibility private
-go run ./cmd/omnifleet dispatch --inventory $inv --kind heavy --profile vibe-implement \
-  --model <model> --visibility private --envelope task.json --dry-run
+go run ./cmd/omnifleet resolve --role implement --visibility private
 go run ./cmd/omnifleet drift --inventory $inv
 sh hosts/install.sh --role laptop --inventory $inv
 ```
+
+Delegation runs inside Omnigent: the `fleet-supervisor` agent starts its workers with Omnigent's
+own session tools, and its `fleet-routing` skill uses `omnifleet resolve` to pick each worker's
+model. This repository renders the agents and sets up the hosts; it starts no sessions.
 
 The server and token come from `--server`, `OMNIFLEET_SERVER` or the inventory, and from
 `OMNIFLEET_TOKEN` or `OMNIFLEET_TOKEN_COMMAND`.
