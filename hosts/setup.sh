@@ -66,6 +66,8 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
 else
   b='' g='' y='' r='' d='' n=''
 fi
+# tail_of FILE: the end of a log, dimmed and with any credential in a URL masked.
+tail_of() { [ -s "$1" ] && tail -n 15 "$1" | sed -E 's#://[^/@ ]+@#://***@#g; s/^/    /' | sed "s/^/$d/; s/\$/$n/" >&2; return 0; }
 section() { printf '\n%s%s%s\n' "$b" "$1" "$n"; }
 ok() { printf '  %s✓%s %s\n' "$g" "$n" "$1"; }
 did() { printf '  %s+%s %s\n' "$y" "$n" "$1"; }
@@ -106,6 +108,8 @@ worker_phase() {
   secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
   bin="$HOME/.local/bin"
   PATH="$bin:$PATH"
+  log="$HOME/.local/state/omnigent-worker"
+  mkdir -p "$log"
 
   section "  4a toolchains and clients"
   have=$(mise --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
@@ -123,12 +127,15 @@ worker_phase() {
     while [ -n "$gaps" ] && [ "$check" = false ] && [ "$tries" -lt 3 ]; do
       tries=$((tries + 1))
       [ "$tries" -eq 1 ] || { note "mise install: try $tries of 3"; sleep $((tries * 5)); }
-      env -u GEM_HOME -u GEM_PATH -u RUBYOPT -u RUBYLIB mise --cd "$here/workers" install --quiet >/dev/null 2>&1 || true
+      env -u GEM_HOME -u GEM_PATH -u RUBYOPT -u RUBYLIB mise --cd "$here/workers" install >"$log/mise-install.log" 2>&1 || true
       gaps=$(mise --cd "$here/workers" ls --missing 2>/dev/null | awk '{print $1}' | paste -sd' ' -) || gaps='unknown'
     done
     if [ -z "$gaps" ]; then ok "the pinned toolchains and clients (hosts/workers/mise.toml)"
     elif [ "$check" = true ]; then would "install $gaps"
-    else miss "toolchains not installed: $gaps" "mise --cd \"$here/workers\" install, as $worker"; fi
+    else
+      tail_of "$log/mise-install.log"
+      miss "toolchains not installed: $gaps" "the lines above are the end of $log/mise-install.log; run this again once that is fixed"
+    fi
     tools=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tools=''
     [ -z "$tools" ] || PATH="$tools:$PATH"
   else
@@ -177,10 +184,13 @@ worker_phase() {
     index=''
     [ "${OMNIFLEET_OMNIGENT_FROM_PYPI:-}" != 1 ] || index='--default-index https://pypi.org/simple'
     # shellcheck disable=SC2086 # an optional pair of words
-    uv tool install --quiet --force $index "omnigent==$OMNIGENT_VERSION" >/dev/null 2>&1 || true
+    uv tool install --force $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
     have=$(omnigent_version || true)
     if [ "$have" = "$OMNIGENT_VERSION" ]; then did "omnigent $have"
-    else miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the package proxy holds it back 7 days from release; OMNIFLEET_OMNIGENT_FROM_PYPI=1 takes it from pypi.org"; fi
+    else
+      tail_of "$log/omnigent-install.log"
+      miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the lines above are the end of $log/omnigent-install.log; the package proxy holds a release back 7 days, and OMNIFLEET_OMNIGENT_FROM_PYPI=1 takes it from pypi.org"
+    fi
   fi
   fleet_cli="$bin/omnifleet"
   if [ "$check" = true ]; then
@@ -245,7 +255,9 @@ OMNIFLEET_SECRETS_DIR=$secrets$opencode_skip" "the session environment"
   for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
     [ -s "$secrets/$name" ] || miss "$name" "step 3 writes it; run setup.sh again as the owner"
   done
-  if codex login status >/dev/null 2>&1; then
+  if ! command -v codex >/dev/null 2>&1; then
+    miss "Codex sign-in" "codex is not installed (4a); run this again once it is"
+  elif codex login status >/dev/null 2>&1; then
     ok "Codex, signed in"
   elif [ "$check" = true ]; then
     would "sign Codex in to your personal ChatGPT account"
@@ -253,7 +265,9 @@ OMNIFLEET_SECRETS_DIR=$secrets$opencode_skip" "the session environment"
     printf '  Codex: sign in with your %spersonal%s ChatGPT account; open the link it prints and enter the code.\n' "$b" "$n"
     if codex login --device-auth; then did "Codex, signed in"; else miss "Codex sign-in" "run setup.sh again"; fi
   fi
-  if omnifleet hosts --server "$server" >/dev/null 2>&1; then
+  if ! command -v omnigent >/dev/null 2>&1; then
+    miss "Omnigent sign-in" "omnigent is not installed (4b); run this again once it is"
+  elif omnifleet hosts --server "$server" >/dev/null 2>&1; then
     ok "Omnigent, signed in"
   elif [ "$check" = true ]; then
     would "sign the worker in to $server"
@@ -449,7 +463,7 @@ section "6/7 service"
 if [ "$check" = true ]; then
   note "the service is (re)started on every run that changes nothing else"
 elif [ "$missing" -gt 0 ]; then
-  fail "$missing things above are missing; fix them and run this again before the service starts"
+  fail "the steps above marked ✗ are not done; fix them and run this again, and the service starts once none is left"
 elif [ "$os" = Darwin ]; then
   label=dev.jorisjonkers.omnigent-worker
   plist="/Library/LaunchDaemons/$label.plist"
