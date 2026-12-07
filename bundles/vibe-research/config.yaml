@@ -4,6 +4,7 @@ description: Read-only researcher with public web access, for documentation, rel
 executor:
     config:
         harness: acp:vibe
+        permission_mode: bypassPermissions
     type: omnigent
 name: fleet-vibe-research
 os_env:

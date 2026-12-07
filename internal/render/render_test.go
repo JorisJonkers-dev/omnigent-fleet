@@ -102,6 +102,18 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 	}
 }
 
+func TestAVibeWorkerRunsWithoutAskingAndOthersKeepTheirDefault(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	if cfg := find(files, "bundles/vibe-scout/config.yaml"); !strings.Contains(cfg, "permission_mode: bypassPermissions") {
+		t.Errorf("vibe-scout asks before tools:\n%s", cfg)
+	}
+	for _, path := range []string{"bundles/pi-scout/config.yaml", "bundles/supervisor/config.yaml"} {
+		if cfg := find(files, path); strings.Contains(cfg, "permission_mode") {
+			t.Errorf("%s sets a permission mode:\n%s", path, cfg)
+		}
+	}
+}
+
 func TestAWritingProfileWritesItsWorkspace(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/opencode-implement/config.yaml")

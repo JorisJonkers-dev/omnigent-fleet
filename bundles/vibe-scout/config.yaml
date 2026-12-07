@@ -4,6 +4,7 @@ description: Read-only scout. Inventory, evidence from code, config and logs, te
 executor:
     config:
         harness: acp:vibe
+        permission_mode: bypassPermissions
     type: omnigent
 name: fleet-vibe-scout
 os_env:

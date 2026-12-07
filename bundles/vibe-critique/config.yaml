@@ -4,6 +4,7 @@ description: Independent read-only reviewer. Checks a diff against its spec and 
 executor:
     config:
         harness: acp:vibe
+        permission_mode: bypassPermissions
     type: omnigent
 name: fleet-vibe-critique
 os_env:

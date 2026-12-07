@@ -4,6 +4,7 @@ description: Implementer for a scoped change with named paths and checks, using 
 executor:
     config:
         harness: acp:vibe
+        permission_mode: bypassPermissions
     type: omnigent
 name: vibe-implement
 os_env:
