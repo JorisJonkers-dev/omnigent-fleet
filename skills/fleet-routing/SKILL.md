@@ -61,8 +61,13 @@ whatever their name says. Fleet workers start only through `sys_session_send` or
   with `omnigent agent list` in your shell (`sys_agent_list` does not list registered agents),
   then start it with `sys_session_create`: `agent_id`, `placement: host`,
   `host_id`, an absolute `workspace` on that host, `model`, `reasoning_effort` and the brief as
-  `message`. When the desktop is offline, run the work here and say so.
-- A worker reads and writes only its `workspace`, the folder it starts in. Give a writing
+  `message`. The workspace must already exist on that host: Omnigent refuses a missing path
+  (`workspace path does not exist on host`), and the worker's home itself is no workspace.
+  When the desktop is offline, run the work here and say so.
+- A Pi or Vibe worker reads and writes only its `workspace`, the folder it starts in. An
+  OpenCode worker's own shell runs outside the OS sandbox (upstream #11719): it can write
+  anywhere the worker account can and read the worker's secrets, so give OpenCode only
+  public work. Vibe workers have no Omnigent tools yet (see `docs/skills.md`). Give a writing
   worker the worktree it works in as its `workspace`
   (`~/Projects/<owner>/worktrees/<repo>/<name>`), never the main clone, and never a parent
   folder of the worktree. Git does not work inside the sandbox: a worktree's `.git` and the
