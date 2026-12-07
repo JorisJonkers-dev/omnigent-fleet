@@ -27,6 +27,14 @@ if [ -f "$env_file" ]; then
   # shellcheck disable=SC1090 # written by hosts/setup.sh
   . "$env_file"
   set +a
+  # NixOS: worker.env names nix-ld by its stable /run/current-system path, which no sandbox has
+  # (it reads /nix/store only). Resolve it to the store path the current system uses, at every
+  # start: nix-config restarts this service when a rebuild changes nix-ld.
+  for var in NIX_LD NIX_LD_LIBRARY_PATH; do
+    eval "value=\${$var:-}"
+    # shellcheck disable=SC2154 # set by the eval above
+    [ -z "$value" ] || export "$var=$(readlink -f "$value")"
+  done
   # shellcheck disable=SC2046 # one variable name per word
   pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
