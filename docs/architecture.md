@@ -137,9 +137,13 @@ sandbox as a read path (`runner.sandbox_grants`), with uv's data directory besid
 read the pinned toolchains from `tools_root` and keep their build caches in their own session home.
 On NixOS the host config also grants `/nix/store` (`host-config --nix-store`): uv's Pythons and
 mise's precompiled toolchains start through nix-ld, whose loader and libraries live in the store,
-and the host wrapper resolves the session's `NIX_LD` variables to store paths at every start,
-because a sandbox has no `/run/current-system`. nix-config's `omnigentWorker` module restarts the
-host service when a rebuild changes nix-ld, so the paths follow the system without a setup run. There is no shared writable
+and the host wrapper resolves the session's `NIX_LD` variables, and the `PATH` entries under
+`/run/current-system` (where the coreutils that the launchers call live), to store paths at every
+start, because a sandbox has no `/run/current-system`. nix-config's `omnigentWorker` module
+restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
+system without a setup run, and a garbage collection never removes a store path the running service
+names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are
+running on the desktop. There is no shared writable
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
 configuration and binaries from their homes. The cost is slower first builds.
 
