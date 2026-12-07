@@ -122,6 +122,21 @@ What exists:
 The cheapest useful monitor is a scheduled `omnifleet hosts` against the inventory, plus the
 gateway's existing dashboards. That needs no change to Omnigent.
 
+## Fleet patches to Omnigent
+
+The fleet doesn't contribute to Omnigent's own repository. It fixes what it needs in the installed
+client instead: `hosts/setup.sh` applies every patch in `hosts/patches/omnigent` after installing
+Omnigent, and `task patches` checks in CI that each one still fits the pinned `OMNIGENT_VERSION`.
+Each patch file says what it fixes.
+
+| Patch | Fixes |
+|---|---|
+| `0001-acp-mcp-sandbox-grants` | Vibe workers had no Omnigent tools: the tool relay (`serve-mcp`) Vibe starts in its own sandbox could not import (no writable temp folder), had no access to its bridge and socket folders, and on NixOS lacked `NIX_LD`. The sandbox gets only that session's relay folders, never the shared root that holds other sessions' tokens |
+| `0002-bwrap-shell-request-nix-ld` | On NixOS a sandboxed shell started as an isolated Bubblewrap request died before it ran ("Shell request init did not publish readiness"): its launcher dropped `NIX_LD` |
+
+When a version bump no longer fits a patch, `task patches` fails on the bump's pull request: rebase
+the patch on the new release, or delete it if that release fixed the bug.
+
 ## Upstream issues that touch this fleet (open at 2026-12-04)
 
 | Issue | Effect here |
@@ -129,7 +144,6 @@ gateway's existing dashboards. That needs no change to Omnigent.
 | #14872 | Headless Pi ignores `max_output_tokens`; a truncated turn reports as completed. The checks the coordinator runs catch it |
 | #15583 | Pi host skills not discovered before launch. Workers use no host skills |
 | #11719 | opencode-native's own Bash runs outside the OS sandbox. OpenCode profiles are on public repositories only, but the host account still matters: run them as the worker user |
-| not yet filed | Omnigent 0.24.0 hands an ACP agent its tool relay as a `serve-mcp` server the agent starts inside its own OS sandbox, but grants that sandbox neither the bridge directory (`$TMPDIR/omnigent-<uid>/acp-mcp`) nor a writable `TMPDIR`. `serve-mcp` exits at import (`No usable temporary directory found`) and Vibe drops it silently, so Vibe workers have no Omnigent tools. `hosts/setup.sh` patches the installed client (`hosts/patches/omnigent`): the executor grants each session's own relay folders, and no other session's |
 | #11844 | OpenCode ignores `opencode.json` when `opencode.jsonc` exists. Keep one of them in the worker home |
 | #13123 | `/health` can stall in a burst of launches, and a liveness probe then restarts the one replica. Watch for restarts in phase 4 |
 | #13184, #15951 | Hosts shown offline after a clock step, or a tunnel dropping every five minutes on a machine-client token. Hosts here sign in as the owner |

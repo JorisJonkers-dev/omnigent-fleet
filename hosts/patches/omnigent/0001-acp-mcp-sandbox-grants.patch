@@ -12,8 +12,7 @@ loads, and with NIX_LD and NIX_LD_LIBRARY_PATH when the runner has them (Vibe st
 minimal environment, and on NixOS the precompiled Python then looks for nix-ld's loader under
 /run/current-system, which no sandbox has), and lets the ACP executor create the relay's bridge and
 socket folders before launch and grant only those two to the sandbox. hosts/setup.sh applies it
-after installing omnigent. It is the source half of the upstream fix (branch
-fix/acp-mcp-sandbox-grants), whose tests pass on v0.24.0.
+after installing omnigent. The fleet carries it itself; it is not filed with Omnigent.
 
 diff --git a/omnigent/harnesses/claude_native/bridge.py b/omnigent/harnesses/claude_native/bridge.py
 index d5e9d62fc..d32e28b38 100644

@@ -9,8 +9,8 @@ request: Shell request init did not publish readiness" after ten seconds; only s
 back to the session's long-lived helper (which has NIX_LD, #57) run.
 
 This patch passes NIX_LD and NIX_LD_LIBRARY_PATH to that launcher when the runner has them; on
-macOS they are unset and nothing changes. It is part of the upstream fix on branch
-fix/acp-mcp-sandbox-grants.
+macOS they are unset and nothing changes. The fleet carries it itself; it is not filed with
+Omnigent.
 
 diff --git a/omnigent/inner/_bwrap_shell_request.py b/omnigent/inner/_bwrap_shell_request.py
 index 463555e95..8fb4b5fb0 100644
