@@ -633,7 +633,16 @@ if [ "$check" = true ]; then
   [ "$missing" -eq 0 ] || exit 1
   exit 0
 fi
-name=$(hostname)
+# This host as Omnigent knows it: the id and name the host service saved in the worker's config
+# on its first start, and keeps. `hostname` is only the fallback for a host not yet started: on
+# macOS it follows the network (a campus Wi-Fi names the Mac wlan….example.edu), while the service
+# keeps the name it first saw.
+saved=$(as_worker awk '/^host:/ { h = 1; next } h && /^[^[:space:]]/ { h = 0 }
+  h && $1 == "host_id:" { gsub(/["'"'"']/, "", $2); id = $2 } h && $1 == "name:" { gsub(/["'"'"']/, "", $2); nm = $2 }
+  END { print id "\t" nm }' "$worker_home/.omnigent/config.yaml" 2>/dev/null || true)
+saved_id=$(printf '%s' "$saved" | cut -f1)
+name=$(printf '%s' "$saved" | cut -f2)
+[ -n "$name" ] || name=$(hostname)
 host_id=''
 hosts_err=$(mktemp)
 tries=0
@@ -642,7 +651,10 @@ while [ -z "$host_id" ] && [ "$tries" -lt 30 ]; do
   # The policy and inventory by path: as_worker runs from /, where no policy/ is.
   hosts=$(as_worker "$worker_home/.local/bin/omnifleet" hosts --server "$server" --policy "$clone/policy" \
     --inventory "$worker_inventory" 2>"$hosts_err") || hosts=''
-  host_id=$(printf '%s\n' "$hosts" | awk -F '\t' -v n="$name" -v s="${name%.local}" '($2 == n || $2 == s || $2 == s ".local") && $3 == "online" { print $1; exit }')
+  host_id=$(printf '%s\n' "$hosts" | awk -F '\t' -v id="$saved_id" -v n="$name" -v s="${name%.local}" '
+    $3 != "online" { next }
+    id != "" && $1 == id { print $1; exit }
+    id == "" && ($2 == n || $2 == s || $2 == s ".local") { print $1; exit }')
   [ -n "$host_id" ] || sleep 4
 done
 if [ -z "$host_id" ]; then
@@ -651,7 +663,7 @@ if [ -z "$host_id" ]; then
   note "the end of the service log:"
   as_worker tail -n 15 "$worker_home/.omnigent/logs/host/service.log" 2>/dev/null | sed 's/^/    /' || true
   rm -f "$hosts_err"
-  fail "the server lists no online host named $name; run this again once the lines above are fixed"
+  fail "the server lists no online host ${saved_id:-named $name}${saved_id:+ ($name)}; run this again once the lines above are fixed"
 fi
 rm -f "$hosts_err"
 tmp="$inventory.tmp.$$"
@@ -670,4 +682,4 @@ elif git -C "$inv_dir" rev-parse --git-dir >/dev/null 2>&1; then
 else
   did "enrolled as $host_id, written to $inventory"
 fi
-printf '\n%sdone%s: the fleet runs on %s as %s.\n' "$g" "$n" "$(hostname)" "$worker"
+printf '\n%sdone%s: the fleet runs on %s as %s.\n' "$g" "$n" "$name" "$worker"
