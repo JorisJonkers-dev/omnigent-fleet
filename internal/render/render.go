@@ -175,6 +175,14 @@ func bundleConfig(pr policy.Profile, routes []policy.Route, workers []string) []
 // the Claude SDK; Pi, OpenCode and ACP refuse a spec that names them ("The selected harness does
 // not support os_env.sandbox.egress_rules") and every worker needs the network for its model.
 // The profile's network class (inference, packages, web) stays in the policy and the instructions.
+// AllowHidden is the list of dot-named entries a worker sandbox leaves readable. Omnigent hides every
+// entry whose name starts with a dot, in the workspace and under each read grant; its own default
+// keeps .venv. The clients and language servers mise installs from npm (Pi, pyright, the
+// TypeScript server) start from node_modules/.bin under the toolchain grant, so a hidden .bin
+// stops them before they run ("Operation not permitted", exit 126). Neither name holds a
+// credential.
+func AllowHidden() []string { return []string{".venv", ".bin"} }
+
 func sandboxSpec(pr policy.Profile) map[string]any {
 	// The coordinator is the owner's own Claude Code, as trusted as an interactive session. A
 	// sandboxed Claude session gets a private home without the host's Claude state, which would
@@ -182,7 +190,7 @@ func sandboxSpec(pr policy.Profile) map[string]any {
 	if pr.Integration {
 		return map[string]any{"type": "none"}
 	}
-	spec := map[string]any{"type": "auto", "allow_network": true}
+	spec := map[string]any{"type": "auto", "allow_network": true, "cwd_allow_hidden": AllowHidden()}
 	if pr.Access == "read-only" {
 		spec["write_paths"] = []string{}
 	} else {

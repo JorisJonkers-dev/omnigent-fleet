@@ -138,6 +138,12 @@ read the pinned toolchains from `tools_root` and keep their build caches in thei
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
 configuration and binaries from their homes. The cost is slower first builds.
 
+Omnigent hides every entry whose name starts with a dot, in the workspace and under each read
+grant. The worker bundles keep two names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own
+default, and `.bin`, because the clients and language servers mise installs from npm (Pi,
+pyright, the TypeScript server) start from `node_modules/.bin`. Every other dot-named entry stays
+hidden, credentials included.
+
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 public-only `free` access group: a Pi worker reaches no billed model, whatever its prompt says, and
 the coordinator never sends it private work. Omnigent gives a harness one provider per host, so Pi
