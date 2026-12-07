@@ -8,6 +8,12 @@ import (
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/policy"
 )
 
+func TestAWorkersOpenCodeRunsWithoutAsking(t *testing.T) {
+	if body := string(OpenCodeConfig(repoPolicy(t), nil, "/s")); !strings.Contains(body, `"permission": "allow"`) {
+		t.Fatalf("OpenCode asks before tools:\n%s", body)
+	}
+}
+
 func TestAWorkersOpenCodeConfigDeclaresEachGatewayRouteWithItsKeyFile(t *testing.T) {
 	p := repoPolicy(t)
 	body := OpenCodeConfig(p, []string{"opencode-go/new-flash", "free/x", "vibe-api/y"}, "/s")

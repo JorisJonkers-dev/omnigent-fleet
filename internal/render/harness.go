@@ -37,6 +37,9 @@ func OpenCodeConfig(p policy.Policy, gatewayIDs []string, secretsDir string) []b
 	body, _ := json.MarshalIndent(map[string]any{ //nolint:errchkjson // maps of strings always marshal
 		"$schema":  "https://opencode.ai/config.json",
 		"provider": providers,
+		// Workers run without asking: the OS sandbox is their boundary, and nobody watches a
+		// worker to answer.
+		"permission": "allow",
 	}, "", "  ")
 	return append(body, '\n')
 }
