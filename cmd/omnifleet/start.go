@@ -29,7 +29,7 @@ const usage = `omnifleet: the fleet's policy, bundles and model routing for Omni
 
   validate    [--policy DIR] [--inventory FILE]          check the policy and the inventory
   render      [--policy DIR] [--out DIR] [--check]       write bundles/ from the policy
-  host-config --inventory FILE --role ROLE --launchers DIR
+  host-config --inventory FILE --role ROLE --launchers DIR [--secrets-dir DIR] [--acp-homes DIR]
                                                          print a host's ~/.omnigent/config.yaml
   harness-config --harness opencode|vibe --secrets-dir DIR
                                                          print a worker account's OpenCode or Vibe config
@@ -269,6 +269,7 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 	role := fs.String("role", "", "host role in the inventory")
 	launchers := fs.String("launchers", "", "absolute directory of the client launchers on the host, e.g. /home/<worker>/.local/bin")
 	secrets := fs.String("secrets-dir", "", "for a worker account: the directory of its secret files, read instead of the secret store")
+	acpHomes := fs.String("acp-homes", "", "directory holding one directory per ACP client (launcher, config, key), which only that client's sandbox reads")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -284,7 +285,7 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 		return fmt.Errorf("no host with role %q", *role)
 	}
 	// A validated inventory names only declared profiles, so the render cannot fail here.
-	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers, SecretsDir: *secrets})
+	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers, SecretsDir: *secrets, ACPHomes: *acpHomes})
 	_, _ = e.stdout.Write(body)
 	return nil
 }

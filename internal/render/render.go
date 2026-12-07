@@ -277,12 +277,18 @@ type HostOptions struct {
 	// from the file of that name in this directory, because a background account's keychain is
 	// locked. Its launchers are the fleet's own (hosts/claude, hosts/vibe-acp).
 	SecretsDir string
+	// ACPHomes, when set, holds one directory per ACP client, by its name (vibe): its launcher,
+	// its config and its gateway key. Omnigent lets an ACP agent's sandbox read the directory its
+	// command is in and nothing else of the account, so the key there reaches that client only,
+	// never another worker. Without it the ACP launchers are in Launchers.
+	ACPHomes string
 }
 
 // hostConfig collects one host's configuration, route by route.
 type hostConfig struct {
 	p         policy.Policy
 	launchers string
+	acpHomes  string
 	secrets   string
 	gateway   map[string]any
 	piDefault string
@@ -296,7 +302,12 @@ func (c *hostConfig) add(r policy.Route) {
 	case r.Harness == "claude-native":
 		c.harness["claude-native"] = map[string]any{"command": c.launchers + "/" + r.Native.Launcher}
 	case strings.HasPrefix(r.Harness, "acp:"):
-		c.acp = append(c.acp, map[string]any{"name": strings.TrimPrefix(r.Harness, "acp:"), "command": c.launchers + "/" + r.Native.Launcher})
+		name := strings.TrimPrefix(r.Harness, "acp:")
+		command := c.launchers + "/" + r.Native.Launcher
+		if c.acpHomes != "" {
+			command = c.acpHomes + "/" + name + "/" + r.Native.Launcher
+		}
+		c.acp = append(c.acp, map[string]any{"name": name, "command": command})
 	case r.Harness == "pi":
 		// Every Pi route's models, under its prefix, are the models Pi may be started on.
 		for _, m := range r.Models {
@@ -360,7 +371,7 @@ const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons and 
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
 // for the coordinator.
 func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
-	c := &hostConfig{p: p, launchers: o.Launchers, secrets: o.SecretsDir, harness: map[string]any{}}
+	c := &hostConfig{p: p, launchers: o.Launchers, acpHomes: o.ACPHomes, secrets: o.SecretsDir, harness: map[string]any{}}
 	seen := map[string]bool{}
 	for _, pr := range p.Profiles.Profiles {
 		for _, rid := range pr.Routes {

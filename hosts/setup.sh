@@ -108,6 +108,7 @@ worker_phase() {
   proxy_env || true
   secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
   bin="$HOME/.local/bin"
+  acp_homes="$HOME/.local/libexec/omnigent-fleet"
   PATH="$bin:$PATH"
   log="$HOME/.local/state/omnigent-worker"
   mkdir -p "$log"
@@ -247,14 +248,29 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   omnifleet() { if [ -x "$fleet_cli" ]; then "$fleet_cli" "$@"; else (cd "$repo" && go run ./cmd/omnifleet "$@"); fi; }
 
   section "  4c launchers and harness configs"
-  for script in omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude vibe-acp gh git-credential-fleet; do
+  for script in omnigent-fleet-host proxy-env.sh:omnigent-fleet-proxy-env claude gh git-credential-fleet; do
     src="$here/${script%%:*}"
     dst="$bin/${script#*:}"
     if cmp -s "$src" "$dst"; then ok "$dst"
     elif [ "$check" = true ]; then would "copy $dst"
     else mkdir -p "$bin" && cp "$src" "$dst" && chmod 755 "$dst" && did "$dst"; fi
   done
-  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets")
+  # Vibe's own directory: its launcher, its config and its gateway key, which only Vibe's sandbox
+  # reads (hosts/vibe-acp). No sandbox reads $secrets.
+  vibe_home="$acp_homes/vibe"
+  if [ -e "$bin/vibe-acp" ]; then
+    if [ "$check" = true ]; then would "remove the old launcher $bin/vibe-acp"
+    else rm -f "$bin/vibe-acp" && did "removed the old launcher $bin/vibe-acp"; fi
+  fi
+  if cmp -s "$here/vibe-acp" "$vibe_home/vibe-acp"; then ok "$vibe_home/vibe-acp"
+  elif [ "$check" = true ]; then would "copy $vibe_home/vibe-acp"
+  else mkdir -p "$vibe_home" && chmod 700 "$vibe_home" && cp "$here/vibe-acp" "$vibe_home/vibe-acp" && chmod 755 "$vibe_home/vibe-acp" && did "$vibe_home/vibe-acp"; fi
+  put "$vibe_home/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe config"
+  if [ ! -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" ]; then miss "Vibe's gateway key" "run hosts/setup.sh as the owner"
+  elif cmp -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key"; then ok "Vibe's gateway key in $vibe_home"
+  elif [ "$check" = true ]; then would "copy Vibe's gateway key to $vibe_home"
+  else (umask 077 && mkdir -p "$vibe_home" && cp "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key") && chmod 600 "$vibe_home/key" && did "Vibe's gateway key in $vibe_home"; fi
+  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes")
   # Two parts of this file are written by Omnigent, not by the fleet config; keep both. The host
   # writes its identity (host: host_id, name) on its first start: without it the next start
   # mints a new host. Signing in writes the default server (server:): without it the CLI, such
@@ -271,7 +287,6 @@ $host_block"
   else
     miss "OpenCode's config" "check the worker's gateway keys in $secrets"
   fi
-  put "$HOME/.vibe-litellm/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe home's gateway provider"
   # Claude Code asks for its first-run choices before anything else; the worker has made them.
   [ -s "$HOME/.claude.json" ] || put "$HOME/.claude.json" '{"hasCompletedOnboarding": true, "theme": "dark"}' "Claude Code's first-run state"
   # git reaches each owner's repositories with that owner's token; gh picks it the same way.
