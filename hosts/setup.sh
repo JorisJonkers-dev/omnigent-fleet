@@ -243,7 +243,8 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   # The fleet's fixes to the installed omnigent, until upstream ships them (hosts/patches/omnigent,
   # each file says what it fixes). A reinstall drops them; this applies them again. git apply runs
   # in the package folder and never looks above it for a repository.
-  omnigent_py="$(uv tool dir 2>/dev/null)/omnigent/bin/python"
+  # The Python beside the omnigent the version check above ran.
+  omnigent_py="$(dirname "$(readlink -f "$(command -v omnigent || echo /nonexistent)")")/python"
   site=$("$omnigent_py" -I -c 'import omnigent, os; print(os.path.dirname(os.path.dirname(omnigent.__file__)))' 2>/dev/null || true)
   for patch in "$here"/patches/omnigent/*.patch; do
     [ -e "$patch" ] || continue
