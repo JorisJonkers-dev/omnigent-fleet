@@ -134,7 +134,11 @@ Isolation is enforced at the OS boundary. Tool selection chooses capabilities; i
 The host's inventory names a `tools_root`, and the rendered host config grants it to every
 sandbox as a read path (`runner.sandbox_grants`), with uv's data directory beside it
 (`<tools_root>/../uv`), where the Pythons that Vibe and Omnigent's helpers run on live: workers
-read the pinned toolchains from `tools_root` and keep their build caches in their own session home. There is no shared writable
+read the pinned toolchains from `tools_root` and keep their build caches in their own session home.
+On NixOS the host config also grants `/nix/store` (`host-config --nix-store`): uv's Pythons and
+mise's precompiled toolchains start through nix-ld, whose loader and libraries live in the store,
+and the session's `NIX_LD` variables name store paths, because a sandbox has no
+`/run/current-system`. A `nixos-rebuild` changes those paths, so setup runs again after one. There is no shared writable
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
 configuration and binaries from their homes. The cost is slower first builds.
 

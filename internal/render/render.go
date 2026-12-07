@@ -282,6 +282,11 @@ type HostOptions struct {
 	// command is in and nothing else of the account, so the key there reaches that client only,
 	// never another worker. Without it the ACP launchers are in Launchers.
 	ACPHomes string
+	// NixStore, set on a NixOS host, grants every sandbox /nix/store read-only. There the
+	// precompiled toolchains (uv's Pythons, mise's Node) start through nix-ld, whose loader
+	// (/lib64/ld-linux-x86-64.so.2) and libraries live in the store; without it a sandboxed
+	// helper fails to start ("execvp ...: No such file or directory").
+	NixStore bool
 }
 
 // hostConfig collects one host's configuration, route by route.
@@ -356,6 +361,16 @@ func (c *hostConfig) authCommand() string {
 	return "agent-kit-secret get " + c.p.Routes.GatewayCredential
 }
 
+// readPaths are the paths every sandbox on the host reads: the toolchains, uv's Pythons and, on
+// NixOS, the store.
+func readPaths(h policy.Host, o HostOptions) []string {
+	paths := []string{h.ToolsRoot, UVRoot(h.ToolsRoot)}
+	if o.NixStore {
+		paths = append(paths, "/nix/store")
+	}
+	return paths
+}
+
 // UVRoot is uv's data directory beside mise's: uv keeps the Python interpreters there that the
 // clients built on Python run on (Vibe, which mise installs with uv, and Omnigent's own helpers), so
 // a sandbox that cannot read it starts Python without its standard library ("Failed to import
@@ -399,7 +414,7 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 	if h.ToolsRoot != "" {
 		doc["runner"] = map[string]any{
 			"sandbox_grants": map[string]any{
-				"read_paths": []string{h.ToolsRoot, UVRoot(h.ToolsRoot)},
+				"read_paths": readPaths(h, o),
 			},
 		}
 		grants = runnerGrantsComment
