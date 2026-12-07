@@ -1,0 +1,40 @@
+Let a sandboxed shell start on NixOS.
+
+Omnigent 0.24.0 runs most sandboxed shell commands as an isolated request (linux_bwrap): a launcher
+starts uv's Python inside a fresh Bubblewrap sandbox to set the request up. It starts that Python
+with only PATH and LANG. On NixOS uv's Python starts through nix-ld, which finds the real loader by
+NIX_LD; without it nix-ld looks under /run/current-system, which the sandbox does not have, and
+dies before the request publishes readiness. The worker sees "Failed to start isolated shell
+request: Shell request init did not publish readiness" after ten seconds; only shells that fall
+back to the session's long-lived helper (which has NIX_LD, #57) run.
+
+This patch passes NIX_LD and NIX_LD_LIBRARY_PATH to that launcher when the runner has them; on
+macOS they are unset and nothing changes. It is part of the upstream fix on branch
+fix/acp-mcp-sandbox-grants.
+
+diff --git a/omnigent/inner/_bwrap_shell_request.py b/omnigent/inner/_bwrap_shell_request.py
+index 463555e95..8fb4b5fb0 100644
+--- a/omnigent/inner/_bwrap_shell_request.py
++++ b/omnigent/inner/_bwrap_shell_request.py
+@@ -27,8 +27,20 @@ _STARTUP_TIMEOUT_S = 10.0
+ _REQUEST_OPTIONS = ("--as-pid-1", "--info-fd", "--add-seccomp-fd")
+ 
+ 
++# On NixOS the request init's Python (uv's, precompiled) starts through nix-ld,
++# which finds the real loader by these. Without them nix-ld falls back to
++# /run/current-system, which the sandbox does not have, and the init dies
++# before it publishes readiness. Unset elsewhere, so nothing is added there.
++_NIX_LD_ENV_VARS = ("NIX_LD", "NIX_LD_LIBRARY_PATH")
++
++
+ def _launcher_env() -> dict[str, str]:
+-    return {"PATH": os.defpath, "LANG": "C"}
++    env = {"PATH": os.defpath, "LANG": "C"}
++    for name in _NIX_LD_ENV_VARS:
++        value = os.environ.get(name)
++        if value:
++            env[name] = value
++    return env
+ 
+ 
+ @functools.lru_cache(maxsize=16)

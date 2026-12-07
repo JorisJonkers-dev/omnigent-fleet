@@ -141,8 +141,8 @@ and the host wrapper resolves the session's `NIX_LD` variables, and the `PATH` e
 `/run/current-system` (where the coreutils that the launchers call live), to store paths at every
 start, because a sandbox has no `/run/current-system`. Omnigent strips every variable a sandbox
 does not allow, so each worker profile allows the two `NIX_LD` variables (`env_passthrough`), and
-the relay that Vibe starts for its Omnigent tools carries them in its own entry
-(`hosts/patches/omnigent`). Without them nix-ld looks for its loader under `/run/current-system`,
+the relay that Vibe starts for its Omnigent tools and the launcher of each isolated shell carry
+them too (`hosts/patches/omnigent`). Without them nix-ld looks for its loader under `/run/current-system`,
 and every sandboxed shell command fails. nix-config's `omnigentWorker` module
 restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
 system without a setup run, and a garbage collection never removes a store path the running service
