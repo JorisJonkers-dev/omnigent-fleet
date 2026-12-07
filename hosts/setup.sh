@@ -240,6 +240,28 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
       miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the lines above are the end of $log/omnigent-install.log"
     fi
   fi
+  # The fleet's fixes to the installed omnigent, until upstream ships them (hosts/patches/omnigent,
+  # each file says what it fixes). A reinstall drops them; this applies them again. git apply runs
+  # in the package folder and never looks above it for a repository.
+  omnigent_py="$(uv tool dir 2>/dev/null)/omnigent/bin/python"
+  site=$("$omnigent_py" -I -c 'import omnigent, os; print(os.path.dirname(os.path.dirname(omnigent.__file__)))' 2>/dev/null || true)
+  for patch in "$here"/patches/omnigent/*.patch; do
+    [ -e "$patch" ] || continue
+    name=$(basename "$patch" .patch)
+    if [ -z "$site" ]; then
+      miss "omnigent patch $name" "install omnigent first (above), then run this again"
+    elif GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply -R --check "$patch" 2>/dev/null; then
+      ok "omnigent patch $name"
+    elif ! GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply --check "$patch" 2>/dev/null; then
+      miss "omnigent patch $name does not fit omnigent ${have:-?}" "drop it if this omnigent has the fix, or rebase it on this version"
+    elif [ "$check" = true ]; then
+      would "apply omnigent patch $name"
+    elif GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply "$patch"; then
+      did "omnigent patch $name"
+    else
+      miss "omnigent patch $name" "git -C \"$site\" apply \"$patch\""
+    fi
+  done
   fleet_cli="$bin/omnifleet"
   if [ "$check" = true ]; then
     note "omnifleet is rebuilt from this clone on every run"

@@ -67,8 +67,7 @@ whatever their name says. Fleet workers start only through `sys_session_send` or
 - A Pi or Vibe worker reads and writes only its `workspace`, the folder it starts in. An
   OpenCode worker's own shell runs outside the OS sandbox (upstream #11719): it can write
   anywhere the worker account can and read the worker's secrets, so give OpenCode only
-  public work. Vibe workers have no Omnigent tools yet (see `docs/skills.md`). Give a writing
-  worker the worktree it works in as its `workspace`
+  public work. Give a writing worker the worktree it works in as its `workspace`
   (`~/Projects/<owner>/worktrees/<repo>/<name>`), never the main clone, and never a parent
   folder of the worktree. Git does not work inside the sandbox: a worktree's `.git` and the
   main clone are out of its reach, so the worker edits and builds, and you read its diff and
