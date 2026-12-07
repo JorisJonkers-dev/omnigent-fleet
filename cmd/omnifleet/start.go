@@ -263,7 +263,7 @@ func cmdHarnessConfig(ctx context.Context, args []string, e env) error {
 	return fmt.Errorf("unknown harness %q: opencode or vibe", *harness)
 }
 
-func cmdHostConfig(_ context.Context, args []string, e env) error {
+func cmdHostConfig(ctx context.Context, args []string, e env) error {
 	var c common
 	fs := newFlags("host-config", e, &c)
 	role := fs.String("role", "", "host role in the inventory")
@@ -285,8 +285,17 @@ func cmdHostConfig(_ context.Context, args []string, e env) error {
 	if i < 0 {
 		return fmt.Errorf("no host with role %q", *role)
 	}
+	// A worker account's render asks the gateway which models a Pi route serves. The listing is
+	// best effort: a host config must render offline, and Pi then has no allowlist to enforce.
+	var ids []string
+	if *secrets != "" {
+		var err error
+		if ids, _, err = gatewayIDs(ctx, e, p, *secrets); err != nil {
+			_, _ = fmt.Fprintf(e.stderr, "host-config: the gateway's model list is unavailable, so Pi's models are not listed: %v\n", err)
+		}
+	}
 	// A validated inventory names only declared profiles, so the render cannot fail here.
-	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers, SecretsDir: *secrets, ACPHomes: *acpHomes, NixStore: *nixStore})
+	body := render.HostConfig(p, inv.Hosts[i], render.HostOptions{Launchers: *launchers, SecretsDir: *secrets, ACPHomes: *acpHomes, NixStore: *nixStore, GatewayIDs: ids})
 	_, _ = e.stdout.Write(body)
 	return nil
 }

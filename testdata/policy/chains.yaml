@@ -1,0 +1,13 @@
+# Fixture families and chains; see routes.yaml.
+families:
+  flash-a: {vendor: alpha, match: ["alpha-*-flash", "alpha-*-flash-free"]}
+  flash-b: {vendor: beta, match: ["beta-v*-flash"]}
+  mid:     {vendor: gamma, match: ["gamma-mid", "gamma-mid-[0-9]*"]}
+  code:    {vendor: gamma, match: ["gamma-code", "gamma-code-[0-9]*"]}
+  full:    {vendor: alpha, match: ["alpha-[0-9].[0-9]", "alpha-[0-9].[0-9][0-9]"]}
+
+chains:
+  scout:     [{route: pool-pi, family: flash-a}, {route: pool-oc, family: flash-a}, {route: acp-plan, family: mid}, {route: sub-oc, family: flash-b}]
+  research:  [{route: pool-pi, family: flash-b}, {route: pool-oc, family: flash-b}, {route: acp-plan, family: mid}, {route: sub-oc, family: flash-b}]
+  implement: [{route: pool-pi, family: flash-a}, {route: pool-oc, family: flash-b}, {route: acp-plan, family: code}, {route: sub-oc, family: full, effort: high}]
+  critique:  [{route: pool-pi, family: flash-b}, {route: pool-oc, family: flash-a}, {route: acp-plan, family: mid}, {route: sub-oc, family: full, effort: high}, {route: sub-oc, family: flash-b}]

@@ -115,7 +115,7 @@ func (h *harness) expectErr(want string, args ...string) {
 	}
 }
 
-const policyDir = "../../policy"
+const policyDir = "../../testdata/policy"
 
 func TestWithoutACommandOrWithAnUnknownOneTheUsageIsPrintedAndTheExitIsTwo(t *testing.T) {
 	h := newHarness(t)
@@ -150,7 +150,7 @@ func TestValidateReportsAValidPolicyFindingsAndLoadErrors(t *testing.T) {
 	h.expect(1, "validate", "--policy", policyDir, "--inventory", filepath.Join(h.dir, "none.yaml"))
 }
 
-// copyPolicy copies the repository policy to a temporary directory, replacing text in routes.yaml.
+// copyPolicy copies the fixture policy to a temporary directory, replacing text in routes.yaml.
 func copyPolicy(t *testing.T, old, replacement string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -217,7 +217,7 @@ func TestRenderReportsAndRemovesBundlesNoProfileDeclares(t *testing.T) {
 func TestRenderFailsOnAnInvalidPolicyAnUnrenderableOneAndUnwritableOutput(t *testing.T) {
 	h := newHarness(t)
 	h.expectErr("findings", "render", "--policy", copyPolicy(t, "status: unverified", "status: maybe"))
-	h.expectErr("findings", "render", "--policy", copyPolicy(t, "gateway: https://litellm.jorisjonkers.dev/v1", "gateway: \"%zz\""))
+	h.expectErr("findings", "render", "--policy", copyPolicy(t, "gateway: https://gateway.example/v1", "gateway: \"%zz\""))
 	// A valid policy outside the repository has no coordinator skill to ship.
 	h.expectErr("supervisor skill", "render", "--policy", copyPolicy(t, "status: unverified", "status: unverified"))
 	fileOut := h.write("a-file", "")
@@ -232,16 +232,35 @@ func TestRenderFailsOnAnInvalidPolicyAnUnrenderableOneAndUnwritableOutput(t *tes
 func TestHostConfigPrintsARoleAndRefusesWhatItCannotRender(t *testing.T) {
 	h := newHarness(t)
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l")
-	if !strings.Contains(h.out.String(), "command: /l/claude") {
+	if !strings.Contains(h.out.String(), "command: /l/coord-launch") {
 		t.Fatal(h.out.String())
 	}
 	h.expect(0, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l", "--secrets-dir", "/s", "--acp-homes", "/h", "--nix-store")
-	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/LITELLM_OMNIGENT_KEY") || strings.Contains(out, "agent-kit-secret") || !strings.Contains(out, "command: /h/vibe/vibe-acp") || !strings.Contains(out, "- /nix/store") {
+	if out := h.out.String(); !strings.Contains(out, "auth_command: cat /s/PI_KEY") || strings.Contains(out, "agent-kit-secret") || !strings.Contains(out, "command: /h/vibe/acp-launch") || !strings.Contains(out, "- /nix/store") {
 		t.Fatalf("a worker account's config reads the secret store:\n%s", out)
 	}
 	h.expectErr("needs --inventory", "host-config", "--policy", policyDir, "--role", "laptop")
 	h.expectErr(`no host with role "tablet"`, "host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "tablet")
 	h.expect(1, "host-config", "--policy", h.dir, "--inventory", h.inv)
+}
+
+func TestHostConfigBindsPiToTheModelsTheGatewayListsForItsKey(t *testing.T) {
+	h := newHarness(t)
+	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
+	h.srv.answers["GET /models"] = gatewayList
+	secrets := filepath.Join(h.dir, "secrets")
+	h.write("secrets/PI_KEY", "k\n")
+	args := []string{"host-config", "--policy", policyDir, "--inventory", h.inv, "--role", "laptop", "--launchers", "/l", "--secrets-dir", secrets}
+	h.expect(0, args...)
+	if out := h.out.String(); !strings.Contains(out, "- free/alpha-2-flash\n") || strings.Contains(out, "sub/beta-v2-flash") {
+		t.Fatalf("Pi is not bound to the free ids the gateway lists:\n%s", out)
+	}
+	// A render must work offline: the host's config is then written without an allowlist.
+	h.srv.answers["GET /models"] = "nope"
+	h.expect(0, args...)
+	if out := h.out.String(); strings.Contains(out, "model_allowlist") || !strings.Contains(h.errOut.String(), "model list is unavailable") {
+		t.Fatalf("stdout:\n%s\nstderr: %s", out, h.errOut.String())
+	}
 }
 
 func TestHostsListsEachHostWithItsState(t *testing.T) {
@@ -272,7 +291,7 @@ func TestDriftComparesRegisteredAgentsWithTheBundles(t *testing.T) {
 	h := newHarness(t)
 	agents := `{"data":[{"id":"other","name":"someone-else"},{"id":"extra","name":"fleet-retired"}`
 	configs := map[string]string{}
-	for _, pr := range repoProfiles(t) {
+	for _, pr := range fixtureProfiles(t) {
 		agents += `,{"id":"` + pr.ID + `","name":"fleet-` + pr.ID + `"}`
 		// A bundle pins no model, so the drift check does not compare on one either.
 		configs[pr.ID] = `{"harness":"pi"}`
@@ -298,7 +317,7 @@ func TestDriftComparesRegisteredAgentsWithTheBundles(t *testing.T) {
 func TestDriftIsCleanWhenEveryBundleIsRegisteredAsDeclared(t *testing.T) {
 	h := newHarness(t)
 	agents := `{"data":[`
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	for i, pr := range p.Profiles.Profiles {
 		if i > 0 {
 			agents += ","
@@ -324,7 +343,7 @@ func TestTheShellCommandRunsALine(t *testing.T) {
 	}
 }
 
-func repoPolicy(t *testing.T) policy.Policy {
+func fixturePolicy(t *testing.T) policy.Policy {
 	t.Helper()
 	p, err := policy.Load(policyDir)
 	if err != nil {
@@ -333,36 +352,33 @@ func repoPolicy(t *testing.T) policy.Policy {
 	return p
 }
 
-func repoProfiles(t *testing.T) []policy.Profile {
+func fixtureProfiles(t *testing.T) []policy.Profile {
 	t.Helper()
-	return repoPolicy(t).Profiles.Profiles
+	return fixturePolicy(t).Profiles.Profiles
 }
 
 func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 	h := newHarness(t)
-	p := repoPolicy(t)
-	catalogFor := func(providers ...string) string {
+	p := fixturePolicy(t)
+	catalogFor := func(provider string) string {
+		native, _ := p.Route("native-free")
 		var models []string
-		for _, id := range []string{"opencode-zen", "opencode-go"} {
-			r, _ := p.Route(id)
-			for _, m := range r.Models {
-				models = append(models, fmt.Sprintf("%q:{\"tool_call\":true}", m))
-			}
+		for _, m := range native.Models {
+			models = append(models, fmt.Sprintf("%q:{\"tool_call\":true}", m))
 		}
-		var parts []string
-		for _, pv := range providers {
-			parts = append(parts, fmt.Sprintf("%q:{\"models\":{%s}}", pv, strings.Join(models, ",")))
-		}
-		return "{" + strings.Join(parts, ",") + "}"
+		return fmt.Sprintf("{%q:{\"models\":{%s}}}", provider, strings.Join(models, ","))
 	}
-	both := h.write("both.json", catalogFor("opencode", "opencode-go"))
+	native, _ := p.Route("native-free")
+	both := h.write("both.json", catalogFor(native.Native.Provider))
 	h.expect(0, "models", "--policy", policyDir, "--catalog", both)
-	if !strings.Contains(h.out.String(), "every checked model is listed") || !strings.Contains(h.errOut.String(), "route free-pi not checked") {
+	// A gateway route that declares models is checked only against a gateway listing; one that
+	// declares none has nothing to check.
+	if !strings.Contains(h.out.String(), "every checked model is listed") || !strings.Contains(h.errOut.String(), "route sub-oc not checked") || strings.Contains(h.errOut.String(), "pool-pi") {
 		t.Fatalf("stdout %q stderr %q", h.out.String(), h.errOut.String())
 	}
 	gw := h.write("gw.json", `{"data":[]}`)
 	h.expectErr("model ids not vouched for", "models", "--policy", policyDir, "--catalog", both, "--gateway-models", gw)
-	if !strings.Contains(h.out.String(), "free/") {
+	if !strings.Contains(h.out.String(), "sub/") {
 		t.Fatal(h.out.String())
 	}
 	h.expectErr("needs --catalog", "models", "--policy", policyDir)
@@ -373,14 +389,14 @@ func TestModelsChecksThePolicyAgainstTheCatalogs(t *testing.T) {
 	h.expect(1, "models", "--bogus")
 }
 
-// gatewayList is a gateway model list that covers the repository policy's gateway routes in part.
-const gatewayList = `{"data":[{"id":"vibe-api/mistral-medium-9"},{"id":"free/hy3-flash"},{"id":"opencode-go/glm-5.3-flash"},{"id":"opencode-go/qwen3.8-flash"},{"id":"opencode-go/deepseek-v4.1-flash"},{"id":"opencode-go/hy4-flash"},{"id":"opencode-go/glm-5.3"}]}`
+// gatewayList is a gateway model list that covers the fixture policy's gateway routes in part.
+const gatewayList = `{"data":[{"id":"free/alpha-2-flash"},{"id":"sub/beta-v1-flash"},{"id":"sub/beta-v2-flash"},{"id":"sub/alpha-1.5"},{"id":"metered/other"}]}`
 
-// liveCatalogs writes a models.dev answer and a gateway list that cover some of the repository
-// policy's routes: the native OpenCode routes read models.dev, the gateway routes the list.
+// liveCatalogs writes a models.dev answer and a gateway list that cover some of the fixture
+// policy's routes: the native route reads models.dev, the gateway routes the list.
 func liveCatalogs(h *harness) (dev, gateway string) {
 	h.t.Helper()
-	dev = h.write("dev.json", `{"opencode-go":{"models":{"glm-5.3-flash":{"tool_call":true},"qwen3.8-flash":{"tool_call":true},"deepseek-v4.1-flash":{"tool_call":true},"hy4-flash":{"tool_call":true},"glm-5.3":{"tool_call":true},"glm-9-flash":{"tool_call":true,"status":"deprecated"}}},"opencode":{"models":{"deepseek-v4.1-flash-free":{"tool_call":true}}}}`)
+	dev = h.write("dev.json", `{"opencode":{"models":{"delta-flash-free":{"tool_call":true},"epsilon-lite-free":{"tool_call":true}}}}`)
 	gateway = h.write("gw.json", gatewayList)
 	return dev, gateway
 }
@@ -388,26 +404,26 @@ func liveCatalogs(h *harness) (dev, gateway string) {
 func TestResolvePrintsTheModelItsChainChooses(t *testing.T) {
 	h := newHarness(t)
 	dev, gateway := liveCatalogs(h)
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--route", "opencode-go", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
-	for _, want := range []string{`"route": "opencode-go"`, `"harness": "opencode"`, `"profile": "opencode-scout"`, `"model": "litellm-opencode-go/hy4-flash"`, `"vendor": "hy"`} {
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--route", "sub-oc", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
+	for _, want := range []string{`"route": "sub-oc"`, `"harness": "opencode"`, `"profile": "opencode-scout"`, `"model": "litellm-sub/beta-v2-flash"`, `"vendor": "beta"`} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, h.out.String())
 		}
 	}
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "research", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway)
-	if !strings.Contains(h.out.String(), `"model": "litellm-vibe-cli/mistral-medium"`) || !strings.Contains(h.out.String(), "free: no model of family deepseek-flash") {
+	if !strings.Contains(h.out.String(), `"model": "acme-cli/gamma-mid"`) || !strings.Contains(h.out.String(), "pool-oc: no model of family flash-b") {
 		t.Fatalf("a skipped rung is not reported:\n%s", h.out.String())
 	}
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "private", "--catalog", dev, "--gateway-models", gateway)
-	if !strings.Contains(h.out.String(), `"effort": "high"`) || !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/glm-5.3"`) {
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "private", "--catalog", dev, "--gateway-models", gateway)
+	if !strings.Contains(h.out.String(), `"effort": "high"`) || !strings.Contains(h.out.String(), `"model": "litellm-sub/alpha-1.5"`) {
 		t.Fatalf("stdout lacks the effort:\n%s", h.out.String())
 	}
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "critique", "--visibility", "unknown", "--catalog", dev, "--gateway-models", gateway, "--writer-vendor", "mistral")
-	if !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/glm-5.3"`) {
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "critique", "--visibility", "unknown", "--catalog", dev, "--gateway-models", gateway, "--writer-vendor", "gamma")
+	if !strings.Contains(h.out.String(), `"model": "litellm-sub/alpha-1.5"`) {
 		t.Fatalf("stdout lacks the reviewer's model:\n%s", h.out.String())
 	}
 	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--visibility", "public", "--catalog", dev, "--gateway-models", gateway, "--writer-vendor", "none")
-	if !strings.Contains(h.out.String(), `"model": "litellm-vibe-cli/codestral"`) {
+	if !strings.Contains(h.out.String(), `"model": "free/alpha-2-flash"`) {
 		t.Fatalf("none as the writer's vendor changed the choice:\n%s", h.out.String())
 	}
 }
@@ -425,12 +441,12 @@ func TestResolveRefusesWhatItCannotChoose(t *testing.T) {
 	h.expect(1, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev, "--gateway-models", filepath.Join(h.dir, "none.json"))
 	h.expectErr("models.dev catalog", "resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", h.write("bad.json", "nope"))
 	empty := h.write("empty.json", `{"opencode-go":{"models":{}}}`)
-	freeOnly := h.write("gw-free.json", `{"data":[{"id":"free/glm-5.3-flash"}]}`)
+	freeOnly := h.write("gw-free.json", `{"data":[{"id":"free/alpha-2-flash"}]}`)
 	// Work that may not go public never reaches a free model: with only free models listed, the
-	// scout falls to the Vibe plans, whose models the route declares.
+	// scout falls to the ACP route, whose models the route declares.
 	for _, visibility := range []string{"private", "unknown"} {
 		h.expect(0, "resolve", "--policy", policyDir, "--role", "scout", "--visibility", visibility, "--catalog", empty, "--gateway-models", freeOnly)
-		if !strings.Contains(h.out.String(), `"route": "vibe"`) || strings.Contains(h.out.String(), "free/") {
+		if !strings.Contains(h.out.String(), `"route": "acp-plan"`) || strings.Contains(h.out.String(), "free/") {
 			t.Fatalf("%s work reached a free model or no fallback:\n%s", visibility, h.out.String())
 		}
 	}
@@ -488,21 +504,21 @@ func TestResolveWithoutACatalogDownloadsModelsDevAndCachesItForADay(t *testing.T
 	h.srv.answers["GET /models"] = gatewayList
 	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
 	h.vars["OMNIFLEET_SECRETS_DIR"] = filepath.Join(h.dir, "secrets")
-	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "k\n")
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
-	if !strings.Contains(h.out.String(), `"model": "litellm-opencode-go/glm-5.3"`) {
+	h.write("secrets/SUB_KEY", "k\n")
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
+	if !strings.Contains(h.out.String(), `"model": "litellm-sub/alpha-1.5"`) {
 		t.Fatalf("the downloaded catalog did not decide:\n%s", h.out.String())
 	}
 	cached := filepath.Join(h.dir, "cache", "omnifleet", "models.dev.json")
 	// A fresh copy is used without asking again.
 	delete(h.srv.answers, "GET /api.json")
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	// An old copy is used, with a note, when the download fails.
 	old := time.Now().Add(-48 * time.Hour)
 	if err := os.Chtimes(cached, old, old); err != nil {
 		t.Fatal(err)
 	}
-	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expect(0, "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	if !strings.Contains(h.errOut.String(), "using the catalog from") {
 		t.Fatalf("stderr lacks the note on the old copy: %q", h.errOut.String())
 	}
@@ -515,8 +531,8 @@ func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
 	h.vars["OMNIFLEET_SECRETS_DIR"] = filepath.Join(h.dir, "secrets")
 	h.vars["XDG_CACHE_HOME"] = filepath.Join(h.dir, "cache")
 	resolve := []string{"resolve", "--policy", policyDir, "--role", "scout", "--visibility", "public", "--catalog", dev}
-	h.write("secrets/LITELLM_OMNIGENT_KEY", "a\n")
-	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "b\n")
+	h.write("secrets/PI_KEY", "a\n")
+	h.write("secrets/SUB_KEY", "b\n")
 	h.expectErr("/models: 404", resolve...)
 	h.srv.answers["GET /models"] = "nope"
 	h.expectErr("gateway model list", resolve...)
@@ -524,7 +540,7 @@ func TestResolveListsTheGatewayModelsWithEveryKeyTheWorkerHolds(t *testing.T) {
 	h.srv.answers["GET /models"] = gatewayList
 	h.expect(0, resolve...)
 	body, err := os.ReadFile(filepath.Join(h.dir, "cache", "omnifleet", "gateway-models.json"))
-	if err != nil || strings.Count(string(body), "opencode-go/qwen3.8-flash") != 1 {
+	if err != nil || strings.Count(string(body), "sub/beta-v1-flash") != 1 {
 		t.Fatalf("%v %s", err, body)
 	}
 	// A list older than an hour is asked for again.
@@ -551,16 +567,16 @@ func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
 	h := newHarness(t)
 	h.vars["HOME"] = h.dir
 	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
-	h.expectErr("api.json: 404", "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expectErr("api.json: 404", "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	h.vars["OMNIFLEET_CATALOG_URL"] = "http://127.0.0.1:1/api.json"
-	h.expectErr("127.0.0.1:1", "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expectErr("127.0.0.1:1", "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	h.vars["OMNIFLEET_CATALOG_URL"] = "http://bad host/"
-	h.expectErr("invalid", "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expectErr("invalid", "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	h.srv.answers["GET /api.json"] = "{}"
 	h.vars["OMNIFLEET_CATALOG_URL"] = h.url + "/api.json"
 	// The cache directory cannot be made under a file, nor the catalog written into a read-only one.
 	h.vars["XDG_CACHE_HOME"] = h.write("a-file", "")
-	h.expectErr("not a directory", "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expectErr("not a directory", "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 	ro := filepath.Join(h.dir, "ro")
 	if err := os.MkdirAll(filepath.Join(ro, "omnifleet"), 0o700); err != nil {
 		t.Fatal(err)
@@ -569,7 +585,7 @@ func TestResolveFailsWhenNoCatalogCanBeDownloadedOrKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.vars["XDG_CACHE_HOME"] = ro
-	h.expectErr("permission denied", "resolve", "--policy", policyDir, "--role", "implement", "--route", "opencode-go", "--visibility", "public")
+	h.expectErr("permission denied", "resolve", "--policy", policyDir, "--role", "implement", "--route", "sub-oc", "--visibility", "public")
 }
 
 func TestThePolicyDirectoryComesFromTheEnvironment(t *testing.T) {
@@ -583,13 +599,13 @@ func TestHarnessConfigPrintsAWorkersOpenCodeAndVibeConfigs(t *testing.T) {
 	h.vars["OMNIFLEET_GATEWAY_URL"] = h.url
 	h.srv.answers["GET /models"] = gatewayList
 	secrets := filepath.Join(h.dir, "secrets")
-	h.write("secrets/LITELLM_OMNIGENT_OPENCODE_KEY", "k\n")
+	h.write("secrets/SUB_KEY", "k\n")
 	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
-	if !strings.Contains(h.out.String(), `"litellm-opencode-go"`) || !strings.Contains(h.out.String(), "qwen3.8-flash") {
+	if !strings.Contains(h.out.String(), `"litellm-sub"`) || !strings.Contains(h.out.String(), "beta-v2-flash") {
 		t.Fatal(h.out.String())
 	}
 	h.expect(0, "harness-config", "--policy", policyDir, "--harness", "vibe")
-	if !strings.Contains(h.out.String(), "LITELLM_OMNIGENT_VIBE_KEY") {
+	if !strings.Contains(h.out.String(), "ACP_KEY") {
 		t.Fatal(h.out.String())
 	}
 	h.expectErr("needs --secrets-dir", "harness-config", "--policy", policyDir, "--harness", "opencode")
@@ -598,4 +614,12 @@ func TestHarnessConfigPrintsAWorkersOpenCodeAndVibeConfigs(t *testing.T) {
 	h.expect(1, "harness-config", "--bogus")
 	h.srv.answers["GET /models"] = "nope"
 	h.expectErr("gateway model list", "harness-config", "--policy", policyDir, "--harness", "opencode", "--secrets-dir", secrets)
+}
+
+// The one test that reads the real policy: it must validate, and the committed bundles must be
+// what it renders. It asserts no model id, route order or chain: those change on purpose.
+func TestTheRealPolicyValidatesAndItsCommittedBundlesAreCurrent(t *testing.T) {
+	h := newHarness(t)
+	h.expect(0, "validate", "--policy", "../../policy", "--inventory", "../../policy/inventory.example.yaml")
+	h.expect(0, "render", "--policy", "../../policy", "--out", "../..", "--check")
 }

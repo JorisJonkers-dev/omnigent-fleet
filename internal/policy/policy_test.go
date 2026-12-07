@@ -25,12 +25,12 @@ const (
 	chainsYAML   = "families:\n  f: {vendor: v, match: [\"f-*\"]}\nchains:\n  look: [{route: a, family: f, effort: high}]\n"
 )
 
-func TestTheRepositoryPolicyLoadsAndHasNoFindings(t *testing.T) {
-	p, err := Load("../../policy")
+func TestTheFixturePolicyLoadsAndHasNoFindings(t *testing.T) {
+	p, err := Load("../../testdata/policy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv, err := LoadInventory("../../policy/inventory.example.yaml")
+	inv, err := LoadInventory("../../testdata/policy/inventory.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

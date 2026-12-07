@@ -145,10 +145,13 @@ prompts sees it. A critique names the vendor of the work it reviews, from the im
 resolve output, and resolve picks a model of another vendor. `none` means there is no writer to
 steer clear of.
 
-The host config binds Pi to the gateway with the `free-pi` route's models
-(`inference.harnesses.pi.model_allowlist`), so the model picker and `sys_list_models` offer each
-of them for a Pi worker, and a Pi worker refuses any other. OpenCode lists no models before a
-session starts; the coordinator passes resolve's model with each delegation.
+The host config binds Pi to the gateway with every model the gateway lists under a Pi route's
+prefix, plus any the route declares (`inference.harnesses.pi.model_allowlist`), so the model
+picker and `sys_list_models` offer each of them for a Pi worker, and a Pi worker refuses any other.
+`host-config --secrets-dir` asks the gateway with the worker's keys; when it cannot, it says so on
+stderr and writes no allowlist, which leaves Pi unrestricted until `hosts/setup.sh` is run again with
+the gateway reachable. OpenCode lists no models before a session starts; the coordinator passes
+resolve's model with each delegation.
 
 The coordinator's workers are sub-agents of its bundle, under `agents/<profile>/`, with their
 instructions in `INSTRUCTIONS.txt`: Claude Code loads the bundle as a plugin and would take an

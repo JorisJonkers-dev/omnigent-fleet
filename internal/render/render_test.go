@@ -9,9 +9,15 @@ import (
 	"github.com/JorisJonkers-dev/omnigent-fleet/internal/policy"
 )
 
-func repoPolicy(t *testing.T) policy.Policy {
+// fixtureDir is the fixture policy: synthetic routes, so no test depends on the real policy.
+const (
+	fixtureRoot = "../../testdata"
+	fixtureDir  = fixtureRoot + "/policy"
+)
+
+func fixturePolicy(t *testing.T) policy.Policy {
 	t.Helper()
-	p, err := policy.Load("../../policy")
+	p, err := policy.Load(fixtureDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,42 +33,29 @@ func find(files []File, path string) string {
 	return ""
 }
 
-func TestTheCommittedBundlesMatchThePolicy(t *testing.T) {
-	files, err := Bundles(repoPolicy(t), "../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		got, err := os.ReadFile("../../" + f.Path)
-		if err != nil || string(got) != string(f.Body) {
-			t.Errorf("%s is stale; run `omnifleet render`", f.Path)
-		}
-	}
-}
-
 func TestTheSupervisorBundleShipsTheCoordinatorSkill(t *testing.T) {
-	files, err := Bundles(repoPolicy(t), "../..")
+	files, err := Bundles(fixturePolicy(t), fixtureRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile("../../skills/fleet-routing/SKILL.md")
+	want, err := os.ReadFile(fixtureRoot + "/skills/fleet-routing/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := find(files, "bundles/supervisor/skills/fleet-routing/SKILL.md")
 	if string(got) != string(want) {
-		t.Error("the shipped skill differs from skills/fleet-routing/SKILL.md")
+		t.Error("the shipped skill differs from the fixture skill")
 	}
 }
 
 func TestBundlesFailWhenTheCoordinatorSkillIsMissing(t *testing.T) {
-	if _, err := Bundles(repoPolicy(t), t.TempDir()); err == nil {
+	if _, err := Bundles(fixturePolicy(t), t.TempDir()); err == nil {
 		t.Error("no error for a missing skill")
 	}
 }
 
 func TestAReadOnlyProfileGetsNoWritablePath(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	cfg := find(files, "bundles/pi-scout/config.yaml")
 	for _, want := range []string{"type: auto", "write_paths: []", "name: fleet-pi-scout"} {
 		if !strings.Contains(cfg, want) {
@@ -77,8 +70,8 @@ func TestAReadOnlyProfileGetsNoWritablePath(t *testing.T) {
 // Pi, OpenCode and ACP refuse a sandbox that names egress rules, and every worker needs the
 // network for its model: no worker names them, whatever its network class.
 func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
-	p := repoPolicy(t)
-	files, _ := Bundles(p, "../..")
+	p := fixturePolicy(t)
+	files, _ := Bundles(p, fixtureRoot)
 	for _, f := range files {
 		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
 			continue
@@ -91,7 +84,7 @@ func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
 }
 
 func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {
 		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
 			continue
@@ -103,7 +96,7 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 }
 
 func TestAVibeWorkerRunsWithoutAskingAndOthersKeepTheirDefault(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	if cfg := find(files, "bundles/vibe-scout/config.yaml"); !strings.Contains(cfg, "permission_mode: bypassPermissions") {
 		t.Errorf("vibe-scout asks before tools:\n%s", cfg)
 	}
@@ -115,7 +108,7 @@ func TestAVibeWorkerRunsWithoutAskingAndOthersKeepTheirDefault(t *testing.T) {
 }
 
 func TestAWritingProfileWritesItsWorkspace(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	cfg := find(files, "bundles/opencode-implement/config.yaml")
 	for _, want := range []string{"write_paths:\n            - .", "allow_network: true"} {
 		if !strings.Contains(cfg, want) {
@@ -134,22 +127,22 @@ func TestAWritingProfileWritesItsWorkspace(t *testing.T) {
 }
 
 func TestAProfileWhoseEveryRouteIsPublicIsToldToWorkOnPublicRepositories(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	p.Profiles.Profiles = []policy.Profile{{
-		ID: "zen-implement", Description: "d", Access: "write-assigned", Network: "packages", Role: "implement", Routes: []string{"opencode-zen"},
+		ID: "public-implement", Description: "d", Access: "write-assigned", Network: "packages", Role: "implement", Routes: []string{"native-free"},
 	}}
-	files, err := Bundles(p, "../..")
+	files, err := Bundles(p, fixtureRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	agents := find(files, "bundles/zen-implement/AGENTS.md")
+	agents := find(files, "bundles/public-implement/AGENTS.md")
 	if !strings.Contains(agents, "public repositories only") {
 		t.Errorf("instructions:\n%s", agents)
 	}
 }
 
 func TestTheVibeProfileRunsVibeOnItsGatewayProvider(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	cfg := find(files, "bundles/vibe-implement/config.yaml")
 	for _, want := range []string{"harness: acp:vibe", "allow_network: true"} {
 		if !strings.Contains(cfg, want) {
@@ -159,7 +152,7 @@ func TestTheVibeProfileRunsVibeOnItsGatewayProvider(t *testing.T) {
 }
 
 func TestNoWorkerBundlePinsAModel(t *testing.T) {
-	files, err := Bundles(repoPolicy(t), "../..")
+	files, err := Bundles(fixturePolicy(t), fixtureRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,21 +190,21 @@ func TestModelNamesTheDefaultUnderTheGatewayPrefixOrAlone(t *testing.T) {
 
 func TestBundlesFailOnAnUnknownRoute(t *testing.T) {
 	for _, integration := range []bool{false, true} {
-		p := repoPolicy(t)
+		p := fixturePolicy(t)
 		i := slices.IndexFunc(p.Profiles.Profiles, func(pr policy.Profile) bool { return pr.Integration == integration })
 		p.Profiles.Profiles[i].Routes = []string{"gone"}
-		if _, err := Bundles(p, "../.."); err == nil {
+		if _, err := Bundles(p, fixtureRoot); err == nil {
 			t.Errorf("no error for an unknown route of %s", p.Profiles.Profiles[i].ID)
 		}
 	}
 }
 
 func TestAHostConfigGrantsEveryWorkerTheToolchainsReadOnly(t *testing.T) {
-	half := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	half := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	if strings.Contains(half, "sandbox_grants") {
 		t.Fatal("a host without tools_root got sandbox grants")
 	}
-	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/tools"}, HostOptions{Launchers: "/l"}))
+	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/tools"}, HostOptions{Launchers: "/l"}))
 	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and uv's Pythons and write only their workspace"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
@@ -223,7 +216,7 @@ func TestAHostConfigGrantsEveryWorkerTheToolchainsReadOnly(t *testing.T) {
 }
 
 func TestAHostConfigGrantsUVsPythonsBesideTheToolchains(t *testing.T) {
-	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "laptop", Name: "m", ToolsRoot: "/Users/w/.local/share/mise"}, HostOptions{Launchers: "/l"}))
+	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "laptop", Name: "m", ToolsRoot: "/Users/w/.local/share/mise"}, HostOptions{Launchers: "/l"}))
 	if !strings.Contains(cfg, "- /Users/w/.local/share/mise\n            - /Users/w/.local/share/uv\n") {
 		t.Fatalf("uv's Pythons are not readable:\n%s", cfg)
 	}
@@ -231,24 +224,24 @@ func TestAHostConfigGrantsUVsPythonsBesideTheToolchains(t *testing.T) {
 
 func TestANixOSHostConfigGrantsTheStore(t *testing.T) {
 	h := policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/home/w/.local/share/mise"}
-	if cfg := string(HostConfig(repoPolicy(t), h, HostOptions{Launchers: "/l"})); strings.Contains(cfg, "/nix/store") {
+	if cfg := string(HostConfig(fixturePolicy(t), h, HostOptions{Launchers: "/l"})); strings.Contains(cfg, "/nix/store") {
 		t.Fatalf("a host without NixStore grants the store:\n%s", cfg)
 	}
-	cfg := string(HostConfig(repoPolicy(t), h, HostOptions{Launchers: "/l", NixStore: true}))
+	cfg := string(HostConfig(fixturePolicy(t), h, HostOptions{Launchers: "/l", NixStore: true}))
 	if !strings.Contains(cfg, "- /home/w/.local/share/uv\n            - /nix/store\n") {
 		t.Fatalf("the store is not readable:\n%s", cfg)
 	}
 }
 
 func TestAHostConfigWithoutPathsGrantsNothing(t *testing.T) {
-	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
+	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	if strings.Contains(cfg, "sandbox_grants") || strings.Contains(cfg, "Workers read the toolchains") {
 		t.Errorf("a host with no paths grants nothing:\n%s", cfg)
 	}
 }
 
 func TestAWriteAssignedWorkerIsToldItsBuildCachesArePrivate(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	agents := find(files, "bundles/pi-implement/AGENTS.md")
 	for _, want := range []string{
 		"Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH",
@@ -264,7 +257,7 @@ func TestAWriteAssignedWorkerIsToldItsBuildCachesArePrivate(t *testing.T) {
 }
 
 func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	agents := find(files, "bundles/opencode-critique/AGENTS.md")
 	for _, want := range []string{"Language servers (gopls, rust-analyzer, pyright, ruby-lsp, typescript-language-server) are on PATH"} {
 		if !strings.Contains(agents, want) {
@@ -274,16 +267,16 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 }
 
 func TestAnACPClientStartsFromItsOwnHome(t *testing.T) {
-	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l", ACPHomes: "/h"}))
-	if !strings.Contains(cfg, "command: /h/vibe/vibe-acp") || !strings.Contains(cfg, "command: /l/claude") {
+	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l", ACPHomes: "/h"}))
+	if !strings.Contains(cfg, "command: /h/vibe/acp-launch") || !strings.Contains(cfg, "command: /l/coord-launch") {
 		t.Fatalf("Vibe does not start from its own home:\n%s", cfg)
 	}
 }
 
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"command: /l/claude", "command: /l/vibe-acp", "gateway:", "agent-kit-secret get LITELLM_OMNIGENT_KEY", "default: free/glm-5.3-flash"} {
+	for _, want := range []string{"command: /l/coord-launch", "command: /l/acp-launch", "gateway:", "agent-kit-secret get " + p.Routes.GatewayCredential} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
@@ -293,47 +286,79 @@ func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	}
 }
 
-func TestAHostConfigBindsPiToEveryModelOfItsRoutes(t *testing.T) {
-	p := repoPolicy(t)
-	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	free, _ := p.Route("free-pi")
-	want := "inference:\n    harnesses:\n        pi:\n            default_model: free/" + free.DefaultModel + "\n            model_allowlist:\n"
+func hostConfigFor(p policy.Policy, ids ...string) string {
+	return string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l", GatewayIDs: ids}))
+}
+
+func TestAHostConfigBindsPiToTheGatewaysModelsUnderEachPiRoutePrefix(t *testing.T) {
+	cfg := hostConfigFor(fixturePolicy(t), "free/a-flash", "free/b-flash", "sub/not-a-pi-model", "other/x")
+	want := "inference:\n    harnesses:\n        pi:\n            model_allowlist:\n                - free/a-flash\n                - free/b-flash\n"
 	if !strings.Contains(cfg, want) {
 		t.Fatalf("Pi is not bound to the gateway's models:\n%s", cfg)
 	}
-	for _, m := range free.Models {
-		if !strings.Contains(cfg, "                - free/"+m+"\n") {
-			t.Errorf("Pi may not be started on free/%s:\n%s", m, cfg)
+	for _, not := range []string{"sub/not-a-pi-model", "other/x"} {
+		if strings.Contains(cfg, not) {
+			t.Errorf("Pi may be started on %s, which no Pi route serves:\n%s", not, cfg)
 		}
-	}
-	// A model two Pi routes name is listed once.
-	p.Routes.Routes = append(p.Routes.Routes, free)
-	p.Routes.Routes[len(p.Routes.Routes)-1].ID = "free-pi-again"
-	p.Profiles.Profiles[0].Routes = append(p.Profiles.Profiles[0].Routes, "free-pi-again")
-	twice := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	if n := strings.Count(twice, "- free/"+free.DefaultModel+"\n"); n != 1 {
-		t.Errorf("free/%s listed %d times:\n%s", free.DefaultModel, n, twice)
 	}
 }
 
-func TestAHostConfigOmitsTheDefaultModelWhenTheFirstGatewayRouteNamesNone(t *testing.T) {
-	p := repoPolicy(t)
+func TestAHostConfigListsTheModelsAPiRouteDeclaresBesideTheLiveOnesEachOnce(t *testing.T) {
+	p := fixturePolicy(t)
+	pool, _ := p.Route("pool-pi")
+	pool.Models = []string{"declared", "both"}
 	for i := range p.Routes.Routes {
-		if p.Routes.Routes[i].ID == "free-pi" { // the Pi route the host config reads
-			p.Routes.Routes[i].DefaultModel = ""
+		if p.Routes.Routes[i].ID == "pool-pi" {
+			p.Routes.Routes[i] = pool
 		}
 	}
-	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
-	if strings.Contains(cfg, "default: free/") || strings.Contains(cfg, "default_model") || strings.Contains(cfg, "    models:") {
-		t.Fatalf("the provider names a default model where the route names none:\n%s", cfg)
+	// A second Pi route on the same prefix names a model the first does too.
+	twin := pool
+	twin.ID, twin.Models = "pool-pi-twin", []string{"both"}
+	p.Routes.Routes = append(p.Routes.Routes, twin)
+	p.Profiles.Profiles[0].Routes = append(p.Profiles.Profiles[0].Routes, twin.ID)
+	cfg := hostConfigFor(p, "free/both", "free/live")
+	for _, id := range []string{"declared", "live"} {
+		if n := strings.Count(cfg, "- free/"+id+"\n"); n != 1 {
+			t.Errorf("free/%s listed %d times:\n%s", id, n, cfg)
+		}
 	}
-	if !strings.Contains(cfg, "wire_api: chat") {
-		t.Fatalf("the gateway provider is missing:\n%s", cfg)
+	if n := strings.Count(cfg, "- free/both\n"); n != 1 {
+		t.Errorf("a model two routes name is listed %d times:\n%s", n, cfg)
+	}
+	// Offline, a route's declared models still bind Pi.
+	if offline := hostConfigFor(p); !strings.Contains(offline, "- free/declared\n") || strings.Contains(offline, "free/live") {
+		t.Errorf("declared models are lost without a listing:\n%s", offline)
+	}
+}
+
+func TestAHostConfigLeavesPiUnrestrictedWhenNoRouteHasAModelToName(t *testing.T) {
+	cfg := hostConfigFor(fixturePolicy(t))
+	if strings.Contains(cfg, "model_allowlist") || strings.Contains(cfg, "default_model") {
+		t.Fatalf("an allowlist or default without any model:\n%s", cfg)
+	}
+	if !strings.Contains(cfg, "provider: gateway") {
+		t.Fatalf("Pi is not bound to the gateway:\n%s", cfg)
+	}
+}
+
+func TestAHostConfigNamesTheFirstPiRoutesDefaultModelWhenItHasOne(t *testing.T) {
+	p := fixturePolicy(t)
+	for i := range p.Routes.Routes {
+		if p.Routes.Routes[i].ID == "pool-pi" {
+			p.Routes.Routes[i].DefaultModel = "pick"
+		}
+	}
+	cfg := hostConfigFor(p)
+	for _, want := range []string{"default: free/pick", "default_model: free/pick"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("host config lacks %q:\n%s", want, cfg)
+		}
 	}
 }
 
 func TestAHostWithOnlyOpenCodeRoutesGetsAnEmptyConfig(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	p.Profiles.Profiles = slices.DeleteFunc(p.Profiles.Profiles, func(pr policy.Profile) bool {
 		return !strings.HasPrefix(pr.ID, "opencode-")
 	})
@@ -344,7 +369,7 @@ func TestAHostWithOnlyOpenCodeRoutesGetsAnEmptyConfig(t *testing.T) {
 }
 
 func TestTheCoordinatorSpawnsWorkersAndKeepsItsOwnClaudeHome(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	cfg := find(files, "bundles/supervisor/config.yaml")
 	for _, want := range []string{"spawn: true", "type: none", "harness: claude-native"} {
 		if !strings.Contains(cfg, want) {
@@ -357,8 +382,8 @@ func TestTheCoordinatorSpawnsWorkersAndKeepsItsOwnClaudeHome(t *testing.T) {
 }
 
 func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
-	p := repoPolicy(t)
-	vibe, _ := p.Route("vibe")
+	p := fixturePolicy(t)
+	vibe, _ := p.Route("acp-plan")
 	other := vibe
 	other.ID, other.Harness = "aaa", "acp:aaa"
 	p.Routes.Routes = append(p.Routes.Routes, other)
@@ -371,7 +396,7 @@ func TestAHostConfigListsAcpAgentsInNameOrder(t *testing.T) {
 }
 
 func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	p.Profiles.Profiles = append(p.Profiles.Profiles, policy.Profile{ID: "both", Routes: []string{"vibe-api", "local"}})
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	if n := strings.Count(cfg, "kind: gateway"); n != 1 {
@@ -380,8 +405,8 @@ func TestTwoGatewayRoutesShareTheHostsOneGatewayProvider(t *testing.T) {
 }
 
 func TestTheCoordinatorDeclaresEveryWorkerAsAnOmnigentSubAgent(t *testing.T) {
-	p := repoPolicy(t)
-	files, err := Bundles(p, "../..")
+	p := fixturePolicy(t)
+	files, err := Bundles(p, fixtureRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +444,7 @@ func TestTheCoordinatorDeclaresEveryWorkerAsAnOmnigentSubAgent(t *testing.T) {
 }
 
 func TestTheCoordinatorIsToldToDelegateThroughOmnigentNotToActAsAWorker(t *testing.T) {
-	files, _ := Bundles(repoPolicy(t), "../..")
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	md := find(files, "bundles/supervisor/AGENTS.md")
 	for _, want := range []string{"sys_session_send", "fleet-routing", "no trailer"} {
 		if !strings.Contains(md, want) {
@@ -432,28 +457,28 @@ func TestTheCoordinatorIsToldToDelegateThroughOmnigentNotToActAsAWorker(t *testi
 }
 
 func TestBundlesFailWhenTheCoordinatorNamesAnUnknownRoute(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	for i := range p.Profiles.Profiles {
 		if p.Profiles.Profiles[i].Integration {
 			p.Profiles.Profiles[i].Routes = []string{"ghost"}
 		}
 	}
-	if _, err := Bundles(p, "../.."); err == nil || !strings.Contains(err.Error(), "unknown route ghost") {
+	if _, err := Bundles(p, fixtureRoot); err == nil || !strings.Contains(err.Error(), "unknown route ghost") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestAWorkerAccountsHostConfigReadsItsSecretFileAndUsesTheFleetsLaunchers(t *testing.T) {
-	p := repoPolicy(t)
+	p := fixturePolicy(t)
 	host := policy.Host{Role: "laptop", Name: "lap", ToolsRoot: "/Users/omnigent/.local/share/mise"}
 	cfg := string(HostConfig(p, host, HostOptions{Launchers: "/l", SecretsDir: "/s"}))
 	if !strings.Contains(cfg, "auth_command: cat /s/"+p.Routes.GatewayCredential) {
 		t.Errorf("the gateway key is not read from the secret file:\n%s", cfg)
 	}
-	if strings.Contains(cfg, "agent-kit-secret") || !strings.Contains(cfg, "command: /l/vibe-acp") {
+	if strings.Contains(cfg, "agent-kit-secret") || !strings.Contains(cfg, "command: /l/acp-launch") {
 		t.Errorf("a worker account's config needs agent-kit or lacks the Vibe launcher:\n%s", cfg)
 	}
-	if !strings.Contains(cfg, "command: /l/claude") {
+	if !strings.Contains(cfg, "command: /l/coord-launch") {
 		t.Errorf("the coordinator's launcher is missing:\n%s", cfg)
 	}
 }

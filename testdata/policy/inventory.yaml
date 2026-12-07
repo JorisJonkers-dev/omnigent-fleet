@@ -1,0 +1,6 @@
+# A fixture inventory; see routes.yaml.
+server: https://omnigent.example
+hosts:
+  - {role: desktop, name: desk, host_id: d1, os: linux, sandbox: linux_bwrap, workspace_root: /w, tools_root: /w/tools}
+  - {role: laptop, name: lap, host_id: l1, os: darwin, sandbox: darwin_seatbelt, workspace_root: /u, tools_root: /u/tools}
+  - {role: managed, name: k3s, host_id: m1, sandbox: pod}

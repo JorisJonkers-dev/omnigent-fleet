@@ -1,0 +1,33 @@
+# Fixture profiles; see routes.yaml. Worker profiles are generated: harness id and role id.
+profiles:
+  - id: supervisor
+    description: The coordinator. Plans, delegates, integrates and reviews; the only profile that merges or publishes.
+    routes: [coord]
+    access: write-assigned
+    network: web
+    tools:
+      inherit_native_profile: true
+    integration: true
+
+roles:
+  - id: scout
+    description: Read-only scout. Inventory, evidence from code, config and logs, test location.
+    access: read-only
+    network: inference
+  - id: research
+    description: Read-only researcher with public web access, for documentation, release notes and prior art.
+    access: read-only
+    network: web
+  - id: implement
+    description: Implementer for a scoped change with named paths and checks, using the package proxy.
+    access: write-assigned
+    network: packages
+  - id: critique
+    description: Independent read-only reviewer. Checks a diff against its spec and verifies claims on the web.
+    access: read-only
+    network: web
+
+worker_harnesses:
+  - {id: pi, harness: pi}
+  - {id: opencode, harness: opencode-native}
+  - {id: vibe, harness: "acp:vibe"}

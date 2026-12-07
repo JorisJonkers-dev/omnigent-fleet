@@ -47,8 +47,8 @@ account holds one gateway key per harness, each in a file only it reads; every c
 the file. Subscriptions hold none: they use their client's own sign-in.
 
 The gateway is a single Omnigent `providers` entry per host. A bundle pins no model: the gateway
-provider names the first gateway route's `default_model`, and the coordinator sends a full model id
-whose prefix selects the account. Simpler designs were checked
+provider names the first gateway route's `default_model` when it declares one (none does today),
+and the coordinator sends a full model id whose prefix selects the account. Simpler designs were checked
 and rejected: Omnigent 0.24.0 has no
 server-level gateway that hosts inherit, and the gateway's OIDC sign-in needs an Enterprise
 licence.
@@ -178,6 +178,22 @@ to delegate, how to brief a worker and how a critique stays on another vendor. P
 starts on the free pool; `--harness` and `--route` let the coordinator run any role on any worker
 harness. Pi's models are listed in the host config, so `sys_list_models` offers them; OpenCode
 lists none before a session starts.
+
+### Model lists
+
+Policy does not hard-code the models of a gateway route. A gateway route declares no `models` and
+no `default_model`: the gateway's own listing, the ids under the route's `model_prefix`, is its
+model list, and the chains pick a model per delegation by family. Each consumer reads the listing:
+`resolve` (`--gateway-models`, or the keys in the worker's secrets directory), `harness-config
+opencode` (declares every listed id as an OpenCode model) and `host-config --secrets-dir` (Pi's
+allowlist). Where a render cannot reach the gateway (no key, or the gateway is down), a route's
+declared `models` still apply and, with none, Pi has no allowlist. A route keeps a static list only where
+nothing can be listed: a native route, whose ids `omnifleet models` checks against models.dev, and an
+ACP client such as Vibe, whose config declares an alias for each model.
+
+The tests do not read `policy/`. They run on a small synthetic policy under `testdata/policy/` and
+assert what the code does with it; one test checks that `policy/` validates and that the committed
+bundles are what it renders.
 
 ## Deferred
 

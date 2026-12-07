@@ -293,6 +293,10 @@ type HostOptions struct {
 	// (/lib64/ld-linux-x86-64.so.2) and libraries live in the store; without it a sandboxed
 	// helper fails to start ("execvp ...: No such file or directory").
 	NixStore bool
+	// GatewayIDs are the model ids the gateway lists, prefix and all. Pi may be started on every
+	// one under a Pi route's prefix, besides the models the route declares. Nil when the render
+	// had no key to ask with.
+	GatewayIDs []string
 }
 
 // hostConfig collects one host's configuration, route by route.
@@ -304,8 +308,10 @@ type hostConfig struct {
 	gateway   map[string]any
 	piDefault string
 	piModels  []string
-	acp       []map[string]any
-	harness   map[string]any
+	// gatewayIDs are the gateway's live ids, prefix and all, or nil when it was not asked.
+	gatewayIDs []string
+	acp        []map[string]any
+	harness    map[string]any
 }
 
 func (c *hostConfig) add(r policy.Route) {
@@ -320,8 +326,9 @@ func (c *hostConfig) add(r policy.Route) {
 		}
 		c.acp = append(c.acp, map[string]any{"name": name, "command": command})
 	case r.Harness == "pi":
-		// Every Pi route's models, under its prefix, are the models Pi may be started on.
-		for _, m := range r.Models {
+		// Every Pi route's models, under its prefix, are the models Pi may be started on: the
+		// route's declared ones and every id the gateway lists under the prefix, when it was asked.
+		for _, m := range routeModels(r.Gateway.ModelPrefix, r.Models, c.gatewayIDs) {
 			if id := r.Gateway.ModelPrefix + m; !slices.Contains(c.piModels, id) {
 				c.piModels = append(c.piModels, id)
 			}
@@ -349,9 +356,15 @@ func (c *hostConfig) add(r policy.Route) {
 }
 
 // inference binds Pi to the gateway provider with the models it may be started on, so the model
-// picker and sys_list_models offer each of them, and a model outside the list is refused.
+// picker and sys_list_models offer each of them, and a model outside the list is refused. With no
+// model known the allowlist is left out.
 func (c *hostConfig) inference() map[string]any {
-	pi := map[string]any{"provider": "gateway", "model_allowlist": c.piModels}
+	pi := map[string]any{"provider": "gateway"}
+	// Without a model to name, Pi is not restricted: a route that declares none takes its models
+	// from the gateway's listing, which a render without a key cannot read.
+	if len(c.piModels) > 0 {
+		pi["model_allowlist"] = c.piModels
+	}
 	if c.piDefault != "" {
 		pi["default_model"] = c.piDefault
 	}
@@ -392,7 +405,7 @@ const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons and 
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
 // for the coordinator.
 func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
-	c := &hostConfig{p: p, launchers: o.Launchers, acpHomes: o.ACPHomes, secrets: o.SecretsDir, harness: map[string]any{}}
+	c := &hostConfig{p: p, launchers: o.Launchers, acpHomes: o.ACPHomes, secrets: o.SecretsDir, gatewayIDs: o.GatewayIDs, harness: map[string]any{}}
 	seen := map[string]bool{}
 	for _, pr := range p.Profiles.Profiles {
 		for _, rid := range pr.Routes {

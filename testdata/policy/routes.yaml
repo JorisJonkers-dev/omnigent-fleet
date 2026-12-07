@@ -1,0 +1,134 @@
+# A fixture policy for the tests: small, stable and synthetic. Every route kind the code handles
+# is here once, under made-up route, family and model names, so tests assert what the code does
+# with a policy and never what the real one currently says. Edit policy/ freely; edit this file
+# only to teach the tests a new kind of route.
+endpoints:
+  gateway: https://gateway.example/v1
+  opendev: https://opendev.example
+  coord: https://coord.example
+
+gateway_credential: PI_KEY
+
+routes:
+  # The coordinator: a native route on its own client.
+  - id: coord
+    description: The coordinator, on a native sign-in.
+    harness: claude-native
+    entitlement: coord
+    pricing: subscription
+    path: native
+    native: { endpoint: coord, launcher: coord-launch }
+    data_scope: any
+    status: unverified
+    legacy: { harness: claude, selection: "fixture" }
+
+  # An ACP route: the client has its own provider and no public listing, so it keeps a static list
+  # of aliases (the provider, a slash and the model).
+  - id: acp-plan
+    description: An ACP client on gateway providers.
+    harness: acp:vibe
+    entitlement: acp
+    pricing: subscription
+    path: native
+    native: { endpoint: gateway, launcher: acp-launch, credential: ACP_KEY }
+    models: [acme-cli/alpha-pro, acme-cli/beta-7b, acme-cli/gamma-mid, acme-cli/gamma-code]
+    default_model: acme-cli/alpha-pro
+    data_scope: any
+    status: unverified
+    legacy: { harness: vibe, selection: "fixture" }
+
+  # A Pi gateway route with no declared models: the gateway's listing is its model list.
+  - id: pool-pi
+    description: A free pool on Pi.
+    harness: pi
+    entitlement: pool
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: free/ }
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "fixture" }
+
+  # An OpenCode gateway route with no declared models.
+  - id: pool-oc
+    description: The same pool on OpenCode.
+    harness: opencode-native
+    entitlement: pool
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: free/, provider: litellm-pool, credential: POOL_KEY }
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "fixture" }
+
+  # A subscription gateway route on OpenCode that keeps a default model and a short static list.
+  - id: sub-oc
+    description: A subscription on OpenCode, through the gateway.
+    harness: opencode-native
+    entitlement: sub
+    pricing: subscription
+    path: gateway
+    gateway: { model_prefix: sub/, provider: litellm-sub, credential: SUB_KEY }
+    models: [alpha-pro, beta-7b]
+    default_model: beta-7b
+    data_scope: any
+    status: unverified
+    legacy: { harness: opencode, selection: "fixture" }
+
+  # A native route on a client's own provider, listed by models.dev: its models are checked.
+  - id: native-free
+    description: A client's free models, on its own sign-in.
+    harness: opencode-native
+    entitlement: native
+    pricing: free
+    path: native
+    native: { endpoint: opendev, provider: opencode }
+    models: [delta-flash-free, epsilon-lite-free]
+    default_model: delta-flash-free
+    data_scope: public
+    status: unverified
+    legacy: { harness: opencode, selection: "fixture" }
+
+  # A disabled native route with candidates not yet classified.
+  - id: native-candidates
+    description: Offerings not yet classified by billing evidence.
+    harness: opencode-native
+    entitlement: sub
+    pricing: included
+    path: native
+    native: { endpoint: opendev, provider: opencode-go }
+    candidates:
+      - { id: cand-one, claim: free }
+      - { id: cand-two, claim: unknown }
+    models: []
+    data_scope: public
+    status: disabled
+    legacy: { harness: opencode, selection: "none" }
+
+  # A disabled metered Pi route on a prefix that names a default model.
+  - id: metered-pi
+    description: A metered allowance on Pi.
+    harness: pi
+    entitlement: metered
+    pricing: metered
+    path: gateway
+    gateway: { model_prefix: metered/ }
+    models: [alpha-pro, beta-7b]
+    default_model: alpha-pro
+    data_scope: any
+    status: disabled
+    legacy: { harness: opencode, selection: "fixture" }
+
+  # A disabled private Pi route.
+  - id: local-pi
+    description: A private model server.
+    harness: pi
+    entitlement: local
+    pricing: free
+    path: gateway
+    gateway: { model_prefix: local/ }
+    models: ["tiny:1b"]
+    default_model: "tiny:1b"
+    data_scope: any
+    status: disabled
+    legacy: { harness: opencode, selection: "fixture" }

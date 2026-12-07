@@ -72,6 +72,19 @@ func TestAProfileMayCarryRoutesOfDifferentPricingAndDataScope(t *testing.T) {
 	}
 }
 
+func TestAGatewayRouteNeedsNoModelsBecauseTheGatewayListsThem(t *testing.T) {
+	p, inv := base()
+	p.Routes.Routes[0].Status, p.Routes.Routes[0].Models = "enabled", nil
+	if f := Validate(p, &inv); len(f) != 0 {
+		t.Fatalf("an enabled gateway route without models: %v", f)
+	}
+	// A default model it names cannot be held to a list it does not have.
+	p.Routes.Routes[0].DefaultModel = "anything"
+	if f := Validate(p, &inv); len(f) != 0 {
+		t.Fatalf("a default model without a model list: %v", f)
+	}
+}
+
 func TestEachBrokenRuleIsReported(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -84,7 +97,7 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"an unknown status", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Status = "on" }, "unknown status"},
 		{"an unknown data scope", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].DataScope = "team" }, "unknown data_scope"},
 		{"no entitlement", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Entitlement = "" }, "names no entitlement"},
-		{"an enabled route with no models", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Models = nil }, "enabled with no models"},
+		{"an enabled native route with no models", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Models, p.Routes.Routes[3].Status = nil, "enabled" }, "enabled with no models"},
 		{"a default model outside the models", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].DefaultModel = "z" }, "default_model"},
 		{"a candidate with an unknown claim", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Candidates[0].Claim = "maybe" }, "unknown claim"},
 		{"an unknown path", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Path = "direct" }, "unknown path"},
