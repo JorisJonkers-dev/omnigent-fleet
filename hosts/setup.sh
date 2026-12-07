@@ -222,13 +222,13 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   section "  4b the omnigent client"
   omnigent_version() { command -v omnigent >/dev/null 2>&1 && omnigent --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
   have=$(omnigent_version || true)
+  # From pypi.org, without the package proxy's 7-day hold, like the other agent clients.
+  index='--default-index https://pypi.org/simple'
   if [ "$have" = "$OMNIGENT_VERSION" ]; then
     ok "omnigent $have"
   elif [ "$check" = true ]; then
     would "install omnigent $OMNIGENT_VERSION${have:+ (have $have)}"
   else
-    # From pypi.org, without the package proxy's 7-day hold, like the other agent clients.
-    index='--default-index https://pypi.org/simple'
     # shellcheck disable=SC2086 # an optional pair of words
     uv tool install --force --python "$OMNIGENT_PYTHON" $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
     have=$(omnigent_version || true)
@@ -244,6 +244,24 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   # The Python beside the omnigent the version check above ran.
   omnigent_py="$(dirname "$(readlink -f "$(command -v omnigent || echo /nonexistent)")")/python"
   site=$("$omnigent_py" -I -c 'import omnigent, os; print(os.path.dirname(os.path.dirname(omnigent.__file__)))' 2>/dev/null || true)
+  # A patch that changed since it was applied fits neither way: the old version is in the files.
+  # A clean reinstall of the same version removes every patch, and the loop below applies them all
+  # again. `task patches` keeps each one fitting the clean release.
+  stale=''
+  for patch in "$here"/patches/omnigent/*.patch; do
+    [ -e "$patch" ] && [ -n "$site" ] || continue
+    GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply -R --check "$patch" 2>/dev/null ||
+      GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply --check "$patch" 2>/dev/null ||
+      stale="$stale $(basename "$patch" .patch)"
+  done
+  if [ -z "$stale" ]; then :
+  elif [ "$check" = true ]; then
+    would "reinstall omnigent $OMNIGENT_VERSION to take the changed patch$stale"
+  else
+    # shellcheck disable=SC2086 # an optional pair of words
+    uv tool install --force --reinstall --python "$OMNIGENT_PYTHON" $index "omnigent==$OMNIGENT_VERSION" >"$log/omnigent-install.log" 2>&1 || true
+    did "reinstalled omnigent $(omnigent_version || echo '?') to take the changed patch$stale"
+  fi
   for patch in "$here"/patches/omnigent/*.patch; do
     [ -e "$patch" ] || continue
     name=$(basename "$patch" .patch)
@@ -251,6 +269,8 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
       miss "omnigent patch $name" "install omnigent first (above), then run this again"
     elif GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply -R --check "$patch" 2>/dev/null; then
       ok "omnigent patch $name"
+    elif [ "$check" = true ] && case " $stale " in *" $name "*) true ;; *) false ;; esac; then
+      would "apply omnigent patch $name after the reinstall"
     elif ! GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply --check "$patch" 2>/dev/null; then
       miss "omnigent patch $name does not fit omnigent ${have:-?}" "drop it if this omnigent has the fix, or rebase it on this version"
     elif [ "$check" = true ]; then

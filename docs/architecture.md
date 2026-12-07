@@ -139,7 +139,11 @@ On NixOS the host config also grants `/nix/store` (`host-config --nix-store`): u
 mise's precompiled toolchains start through nix-ld, whose loader and libraries live in the store,
 and the host wrapper resolves the session's `NIX_LD` variables, and the `PATH` entries under
 `/run/current-system` (where the coreutils that the launchers call live), to store paths at every
-start, because a sandbox has no `/run/current-system`. nix-config's `omnigentWorker` module
+start, because a sandbox has no `/run/current-system`. Omnigent strips every variable a sandbox
+does not allow, so each worker profile allows the two `NIX_LD` variables (`env_passthrough`), and
+the relay that Vibe starts for its Omnigent tools carries them in its own entry
+(`hosts/patches/omnigent`). Without them nix-ld looks for its loader under `/run/current-system`,
+and every sandboxed shell command fails. nix-config's `omnigentWorker` module
 restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
 system without a setup run, and a garbage collection never removes a store path the running service
 names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are

@@ -15,6 +15,9 @@ os_env:
             - .venv
             - .bin
             - .mise
+        env_passthrough:
+            - NIX_LD
+            - NIX_LD_LIBRARY_PATH
         type: auto
         write_paths: []
     type: caller_process

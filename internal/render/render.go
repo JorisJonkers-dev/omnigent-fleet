@@ -189,6 +189,14 @@ func bundleConfig(pr policy.Profile, routes []policy.Route, workers []string) []
 // ("Operation not permitted"). None of these names holds a credential.
 func AllowHidden() []string { return []string{".venv", ".bin", ".mise"} }
 
+// EnvPassthrough are the variables a worker sandbox keeps on top of Omnigent's default allowlist.
+// On NixOS the precompiled toolchains (uv's Pythons, Omnigent's own sandbox helper among them)
+// start through nix-ld, which finds the real loader by NIX_LD. Without it nix-ld falls back to
+// /run/current-system, which no sandbox has, and every shell command fails ("Unable to open the
+// original loader"). The host wrapper sets both to store paths; elsewhere they are unset and
+// passing them changes nothing. Neither holds a credential.
+func EnvPassthrough() []string { return []string{"NIX_LD", "NIX_LD_LIBRARY_PATH"} }
+
 func sandboxSpec(pr policy.Profile) map[string]any {
 	// The coordinator is the owner's own Claude Code, as trusted as an interactive session. A
 	// sandboxed Claude session gets a private home without the host's Claude state, which would
@@ -196,7 +204,7 @@ func sandboxSpec(pr policy.Profile) map[string]any {
 	if pr.Integration {
 		return map[string]any{"type": "none"}
 	}
-	spec := map[string]any{"type": "auto", "allow_network": true, "cwd_allow_hidden": AllowHidden()}
+	spec := map[string]any{"type": "auto", "allow_network": true, "cwd_allow_hidden": AllowHidden(), "env_passthrough": EnvPassthrough()}
 	if pr.Access == "read-only" {
 		spec["write_paths"] = []string{}
 	} else {
