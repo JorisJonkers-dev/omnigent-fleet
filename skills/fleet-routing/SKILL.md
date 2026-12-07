@@ -62,6 +62,15 @@ whatever their name says. Fleet workers start only through `sys_session_send` or
   then start it with `sys_session_create`: `agent_id`, `placement: host`,
   `host_id`, an absolute `workspace` on that host, `model`, `reasoning_effort` and the brief as
   `message`. When the desktop is offline, run the work here and say so.
+- A worker reads and writes only its `workspace`, the folder it starts in. Give a writing
+  worker the worktree it works in as its `workspace`
+  (`~/Projects/<owner>/worktrees/<repo>/<name>`), never the main clone, and never a parent
+  folder of the worktree. Git does not work inside the sandbox: a worktree's `.git` and the
+  main clone are out of its reach, so the worker edits and builds, and you read its diff and
+  commit.
+- Workers started with `placement: host` are not your children: `sys_session_send` and
+  `sys_session_close` refuse them (`session_out_of_tree`). Stop one with
+  `sys_session_update` and `archived: true`.
 
 ## Write the brief
 
