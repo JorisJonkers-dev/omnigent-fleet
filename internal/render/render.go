@@ -178,10 +178,10 @@ func bundleConfig(pr policy.Profile, routes []policy.Route, workers []string) []
 // AllowHidden is the list of dot-named entries a worker sandbox leaves readable. Omnigent hides every
 // entry whose name starts with a dot, in the workspace and under each read grant; its own default
 // keeps .venv. The clients and language servers mise installs from npm (Pi, pyright, the
-// TypeScript server) start from node_modules/.bin under the toolchain grant, so a hidden .bin
-// stops them before they run ("Operation not permitted", exit 126). Neither name holds a
-// credential.
-func AllowHidden() []string { return []string{".venv", ".bin"} }
+// TypeScript server) start from node_modules/.bin under the toolchain grant and load their
+// packages from mise's store in node_modules/.mise, so either hidden stops them before they run
+// ("Operation not permitted"). None of these names holds a credential.
+func AllowHidden() []string { return []string{".venv", ".bin", ".mise"} }
 
 func sandboxSpec(pr policy.Profile) map[string]any {
 	// The coordinator is the owner's own Claude Code, as trusted as an interactive session. A
