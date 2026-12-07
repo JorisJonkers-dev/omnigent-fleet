@@ -105,8 +105,9 @@ routes:
     gateway: { model_prefix: free/ }
     # The models a Pi worker may be started on: the host config lists them for Pi, so they show in
     # the model picker and in sys_list_models. Each is served by at least two free providers, or
-    # is a coder worth keeping; the gateway serves many more under free/.
-    models: [glm-5.3-flash, deepseek-v4.1-flash, minimax-m3.1-flash, qwen3.8-27b, qwen3.8-flash, gpt-oss-120b, gemma-4-31b-it, nemotron-3-ultra-550b-a55b, glm-4.7-flash, glm-5.3, mistral-large-4, kimi-k3.1-pro, deepseek-v4-pro, gemini-3.6-flash, grok-4.7, gpt-5-mini]
+    # is a coder worth keeping; the gateway serves many more under free/. The full GLM is not here:
+    # it runs on OpenCode Go, which subsidises it (owner, 2026-12-07).
+    models: [glm-5.3-flash, deepseek-v4.1-flash, minimax-m3.1-flash, qwen3.8-27b, qwen3.8-flash, gpt-oss-120b, gemma-4-31b-it, nemotron-3-ultra-550b-a55b, glm-4.7-flash, mistral-large-4, kimi-k3.1-pro, deepseek-v4-pro, gemini-3.6-flash, grok-4.7, gpt-5-mini]
     default_model: glm-5.3-flash
     # Free providers may keep prompts; Pi's key (LITELLM_OMNIGENT_KEY) holds the free group alone.
     data_scope: public
@@ -138,7 +139,8 @@ routes:
     pricing: subscription
     path: gateway
     gateway: { model_prefix: opencode-go/, provider: litellm-opencode-go, credential: LITELLM_OMNIGENT_OPENCODE_KEY }
-    models: [glm-5.3-flash, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3.1-flash, gpt-6-luna, hy3]
+    # The ids the Go workspace has enabled (the owner turns off the costly ones; new models are on).
+    models: [glm-5.3, glm-5.4, glm-5.3-flash, hy4-flash, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3.1-flash, minimax-m4, longcat-2.5]
     default_model: glm-5.3-flash
     data_scope: any
     status: unverified

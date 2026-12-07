@@ -19,6 +19,9 @@ families:
   qwen-flash:     {vendor: qwen,     match: ["qwen*-flash"]}
   minimax-flash:  {vendor: minimax,  match: ["minimax-m*-flash", "minimax-m*-flash-free"]}
   hy-flash:       {vendor: hy,       match: ["hy*-flash", "hy*-flash-free"]}
+  # The full GLM line, not its flash models: glm-5.3, glm-5.4. OpenCode Go subsidises it heavily, so
+  # a chain names it on the opencode-go route only.
+  glm:            {vendor: glm,      match: ["glm-[0-9].[0-9]", "glm-[0-9].[0-9][0-9]"]}
 
 # A rung's effort is one of none, minimal, low, medium, high, xhigh or max; leave it out for the
 # harness's own default. The reviewer runs high on its first paid rung: a second opinion is worth
@@ -26,9 +29,11 @@ families:
 #
 # Free comes first for public work (owner, 2026-12-06): every chain opens on the free pool, on Pi
 # and then on OpenCode, and resolve skips both for private or unknown repositories, which then
-# start on the subscriptions. `omnifleet resolve --route <route>` asks for one route outright.
+# start on the subscriptions. Vibe is the first subscription (owner, 2026-12-07); OpenCode Go comes
+# after it, with hy4-flash for reading work and the full GLM for writing and review, which Go
+# subsidises far more than any other route. `omnifleet resolve --route <route>` asks for one route outright.
 chains:
-  scout:     [{route: free-pi, family: glm-flash}, {route: free, family: glm-flash}, {route: opencode-go, family: qwen-flash}, {route: vibe, family: mistral-medium}]
-  research:  [{route: free-pi, family: deepseek-flash}, {route: free, family: deepseek-flash}, {route: opencode-go, family: minimax-flash}, {route: vibe, family: mistral-medium}]
-  implement: [{route: free-pi, family: glm-flash}, {route: free, family: deepseek-flash}, {route: opencode-go, family: glm-flash, effort: high}, {route: vibe, family: codestral}]
-  critique:  [{route: free-pi, family: deepseek-flash}, {route: free, family: glm-flash}, {route: opencode-go, family: deepseek-flash, effort: high}, {route: vibe, family: mistral-medium}, {route: opencode-go, family: glm-flash}]
+  scout:     [{route: free-pi, family: glm-flash}, {route: free, family: glm-flash}, {route: vibe, family: mistral-medium}, {route: opencode-go, family: hy-flash}]
+  research:  [{route: free-pi, family: deepseek-flash}, {route: free, family: deepseek-flash}, {route: vibe, family: mistral-medium}, {route: opencode-go, family: hy-flash}]
+  implement: [{route: free-pi, family: glm-flash}, {route: free, family: deepseek-flash}, {route: vibe, family: codestral}, {route: opencode-go, family: glm, effort: high}]
+  critique:  [{route: free-pi, family: deepseek-flash}, {route: free, family: glm-flash}, {route: vibe, family: mistral-medium}, {route: opencode-go, family: glm, effort: high}, {route: opencode-go, family: deepseek-flash}]
