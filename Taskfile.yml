@@ -62,6 +62,10 @@ tasks:
       - go run ./cmd/{{.APP}} validate --inventory policy/inventory.example.yaml
       - go run ./cmd/{{.APP}} render --check
 
+  patches:
+    desc: Every patch in hosts/patches/omnigent applies to the omnigent hosts/versions.env pins
+    cmd: sh scripts/omnigent-patches.sh
+
   render:
     desc: Regenerate bundles/ from policy/
     cmd: go run ./cmd/{{.APP}} render
@@ -91,6 +95,7 @@ tasks:
       - task: test
       - task: test:integration
       - task: policy
+      - task: patches
       - task: build
       - task: secrets
 

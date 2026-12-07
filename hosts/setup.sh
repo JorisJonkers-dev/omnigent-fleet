@@ -203,11 +203,9 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
     miss "tmux" "brew install tmux (macOS) or deploy nix-config's services.omnigentWorker (NixOS)"
   elif version_ge "$have.0" "$TMUX_MIN"; then ok "tmux $have"
   else miss "tmux >= $TMUX_MIN (have $have)" "brew upgrade tmux (macOS) or nix-config (NixOS)"; fi
-  # One Codex: the pinned one, in the default ~/.codex.
-  codexes=0
-  IFS=:
-  for dir in $PATH; do [ -x "$dir/codex" ] && codexes=$((codexes + 1)); done
-  unset IFS
+  # One Codex: the pinned one, in the default ~/.codex. Counted by the file each entry resolves
+  # to, so a folder that is on PATH twice is one Codex.
+  codexes=$(IFS=:; for dir in $PATH; do [ -x "$dir/codex" ] && readlink -f "$dir/codex"; done | sort -u | grep -c . || true)
   if [ "$codexes" -gt 1 ]; then miss "$codexes codex binaries on the worker's PATH" "remove all but the pinned one (hosts/workers/mise.toml)"
   elif [ "$codexes" -eq 1 ]; then ok "one codex, $(command -v codex), home ~/.codex"; fi
   if command -v opencode >/dev/null 2>&1; then
@@ -240,6 +238,29 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
       miss "omnigent $OMNIGENT_VERSION${have:+ (have $have)}" "the lines above are the end of $log/omnigent-install.log"
     fi
   fi
+  # The fleet's fixes to the installed omnigent, until upstream ships them (hosts/patches/omnigent,
+  # each file says what it fixes). A reinstall drops them; this applies them again. git apply runs
+  # in the package folder and never looks above it for a repository.
+  # The Python beside the omnigent the version check above ran.
+  omnigent_py="$(dirname "$(readlink -f "$(command -v omnigent || echo /nonexistent)")")/python"
+  site=$("$omnigent_py" -I -c 'import omnigent, os; print(os.path.dirname(os.path.dirname(omnigent.__file__)))' 2>/dev/null || true)
+  for patch in "$here"/patches/omnigent/*.patch; do
+    [ -e "$patch" ] || continue
+    name=$(basename "$patch" .patch)
+    if [ -z "$site" ]; then
+      miss "omnigent patch $name" "install omnigent first (above), then run this again"
+    elif GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply -R --check "$patch" 2>/dev/null; then
+      ok "omnigent patch $name"
+    elif ! GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply --check "$patch" 2>/dev/null; then
+      miss "omnigent patch $name does not fit omnigent ${have:-?}" "drop it if this omnigent has the fix, or rebase it on this version"
+    elif [ "$check" = true ]; then
+      would "apply omnigent patch $name"
+    elif GIT_CEILING_DIRECTORIES="$site" git -C "$site" apply "$patch"; then
+      did "omnigent patch $name"
+    else
+      miss "omnigent patch $name" "git -C \"$site\" apply \"$patch\""
+    fi
+  done
   fleet_cli="$bin/omnifleet"
   if [ "$check" = true ]; then
     note "omnifleet is rebuilt from this clone on every run"
