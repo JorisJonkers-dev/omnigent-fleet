@@ -114,11 +114,15 @@ worker_phase() {
   mkdir -p "$log"
   # NixOS: precompiled toolchains run through nix-ld. mise finds it by NIX_LD, which this clean
   # environment lacks, and without it compiles node, python and ruby from source, which fails
-  # with no compiler on the host. The same variables go into every worker session (4c).
+  # with no compiler on the host. The same variables go into every worker session (4c), as store
+  # paths: a sandbox reads /nix/store (host-config --nix-store) but has no /run/current-system.
+  # A nixos-rebuild changes them, so rerun setup after one.
   nix_ld=''
+  nix_store=''
   if [ -e /etc/NIXOS ] && [ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]; then
-    NIX_LD=/run/current-system/sw/share/nix-ld/lib/ld.so
-    NIX_LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib
+    nix_store=--nix-store
+    NIX_LD=$(readlink -f /run/current-system/sw/share/nix-ld/lib/ld.so)
+    NIX_LD_LIBRARY_PATH=$(readlink -f /run/current-system/sw/share/nix-ld/lib)
     MISE_ALL_COMPILE=false
     export NIX_LD NIX_LD_LIBRARY_PATH MISE_ALL_COMPILE
     nix_ld="
@@ -270,7 +274,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   elif cmp -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key"; then ok "Vibe's gateway key in $vibe_home"
   elif [ "$check" = true ]; then would "copy Vibe's gateway key to $vibe_home"
   else (umask 077 && mkdir -p "$vibe_home" && cp "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key") && chmod 600 "$vibe_home/key" && did "Vibe's gateway key in $vibe_home"; fi
-  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes")
+  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes" $nix_store)
   # Two parts of this file are written by Omnigent, not by the fleet config; keep both. The host
   # writes its identity (host: host_id, name) on its first start: without it the next start
   # mints a new host. Signing in writes the default server (server:): without it the CLI, such

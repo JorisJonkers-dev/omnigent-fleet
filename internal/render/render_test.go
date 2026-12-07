@@ -217,6 +217,17 @@ func TestAHostConfigGrantsUVsPythonsBesideTheToolchains(t *testing.T) {
 	}
 }
 
+func TestANixOSHostConfigGrantsTheStore(t *testing.T) {
+	h := policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/home/w/.local/share/mise"}
+	if cfg := string(HostConfig(repoPolicy(t), h, HostOptions{Launchers: "/l"})); strings.Contains(cfg, "/nix/store") {
+		t.Fatalf("a host without NixStore grants the store:\n%s", cfg)
+	}
+	cfg := string(HostConfig(repoPolicy(t), h, HostOptions{Launchers: "/l", NixStore: true}))
+	if !strings.Contains(cfg, "- /home/w/.local/share/uv\n            - /nix/store\n") {
+		t.Fatalf("the store is not readable:\n%s", cfg)
+	}
+}
+
 func TestAHostConfigWithoutPathsGrantsNothing(t *testing.T) {
 	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))
 	if strings.Contains(cfg, "sandbox_grants") || strings.Contains(cfg, "Workers read the toolchains") {
