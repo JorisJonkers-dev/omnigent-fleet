@@ -114,10 +114,12 @@ func checkRoute(p Policy, r Route, seen map[string]bool, add adder) {
 	if r.Entitlement == "" {
 		add(where, "names no entitlement")
 	}
-	if r.Status == "enabled" && len(r.Models) == 0 {
+	// A gateway route may leave its models out: the gateway's own listing, under the route's
+	// prefix, is then its model list. Any other route has no listing to ask and must declare them.
+	if r.Status == "enabled" && len(r.Models) == 0 && r.Path != "gateway" {
 		add(where, "is enabled with no models")
 	}
-	if r.DefaultModel != "" && !slices.Contains(r.Models, r.DefaultModel) {
+	if r.DefaultModel != "" && len(r.Models) > 0 && !slices.Contains(r.Models, r.DefaultModel) {
 		add(where, "default_model %q is not one of its models", r.DefaultModel)
 	}
 	for _, c := range r.Candidates {

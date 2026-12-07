@@ -14,6 +14,15 @@
 # both Vibe plans on Vibe, OpenCode Go on OpenCode, Claude on Claude Code. Everything that is not
 # an account sign-in goes through the gateway, which holds the provider keys and the caps.
 #
+# Model lists. A gateway route declares no `models` and no `default_model`: the gateway's own
+# listing (`/v1/models`, the ids under the route's `model_prefix`) is its model list, and the role
+# chains (chains.yaml) choose a model per delegation from it. Consumers read the listing where they
+# can: `omnifleet resolve` (--gateway-models, or a key in the secrets directory), `harness-config
+# opencode` (declares every listed id to OpenCode) and `host-config --secrets-dir` (Pi's model
+# allowlist). A route keeps a static `models` list only where no listing exists to ask: a native
+# route (models.dev lists the client's own provider, and `omnifleet models` checks the ids against
+# it) and an ACP client whose config needs an alias for each model.
+#
 # `status` gates the default catalog: only `enabled` routes are registered. A route is enabled
 # once its smoke test and quota evidence are recorded in docs/verification.md.
 
@@ -54,6 +63,8 @@ routes:
     # (`litellm-vibe-cli`, on agent-kit's existing Vibe credential). The gateway spreads `vibe/<id>`
     # over both plan accounts and moves to the other when one is spent, so the fleet names one route.
     native: { endpoint: gateway, launcher: vibe-acp, credential: LITELLM_OMNIGENT_VIBE_KEY }
+    # Kept: Vibe's config.toml (`harness-config vibe`) declares one alias per model, and Vibe has no
+    # listing to read at render time. `resolve` offers these as the route's models too.
     models:
       - litellm-vibe-cli/mistral-vibe-cli-with-tools
       - litellm-vibe-cli/mistral-medium
@@ -72,8 +83,6 @@ routes:
     pricing: metered
     path: gateway
     gateway: { model_prefix: vibe-api/ }
-    models: [mistral-medium, codestral, glm-5.3-flash, deepseek-v4.1-flash, mistral-large-4, magistral-medium]
-    default_model: mistral-medium
     data_scope: any
     # Disabled (owner, 2026-12-06): Omnigent gives a harness one provider per host, so Pi holds one
     # key, and that key is now the free pool's (route `free-pi`). The two API allowances are the
@@ -89,8 +98,6 @@ routes:
     pricing: free
     path: gateway
     gateway: { model_prefix: free/, provider: litellm-free, credential: LITELLM_OMNIGENT_FREE_KEY }
-    models: [glm-5.3-flash, deepseek-v4.1-flash, gpt-oss-120b, qwen3.8-27b, mistral-small, gemini-3.6-flash]
-    default_model: glm-5.3-flash
     # Free providers may keep prompts.
     data_scope: public
     status: unverified
@@ -103,12 +110,9 @@ routes:
     pricing: free
     path: gateway
     gateway: { model_prefix: free/ }
-    # The models a Pi worker may be started on: the host config lists them for Pi, so they show in
-    # the model picker and in sys_list_models. Each is served by at least two free providers, or
-    # is a coder worth keeping; the gateway serves many more under free/. The full GLM is not here:
-    # it runs on OpenCode Go, which subsidises it (owner, 2026-12-07).
-    models: [glm-5.3-flash, deepseek-v4.1-flash, minimax-m3.1-flash, qwen3.8-27b, qwen3.8-flash, gpt-oss-120b, gemma-4-31b-it, nemotron-3-ultra-550b-a55b, glm-4.7-flash, mistral-large-4, kimi-k3.1-pro, deepseek-v4-pro, gemini-3.6-flash, grok-4.7, gpt-5-mini]
-    default_model: glm-5.3-flash
+    # No models listed: `host-config --secrets-dir` reads Pi's allowlist from the gateway's free/ ids
+    # with Pi's key, which holds the free group alone. The full GLM is never on this route: it runs on
+    # OpenCode Go, which subsidises it (owner, 2026-12-07), and the chains name it there only.
     # Free providers may keep prompts; Pi's key (LITELLM_OMNIGENT_KEY) holds the free group alone.
     data_scope: public
     status: unverified
@@ -121,6 +125,7 @@ routes:
     pricing: free
     path: native
     native: { endpoint: opencode, provider: opencode }
+    # Kept: a native route has no gateway listing; models.dev is the check (`omnifleet models`).
     # Only ids OpenCode labels `-free` (`opencode models`, 2026-12-04). Zen bills its other
     # models, so no other id is listed.
     models: [deepseek-v4.1-flash-free, mimo-v2.6-flash-free, hy4-flash-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free, flint-40b-free]
@@ -139,9 +144,8 @@ routes:
     pricing: subscription
     path: gateway
     gateway: { model_prefix: opencode-go/, provider: litellm-opencode-go, credential: LITELLM_OMNIGENT_OPENCODE_KEY }
-    # The ids the Go workspace has enabled (the owner turns off the costly ones; new models are on).
-    models: [glm-5.3, glm-5.4, glm-5.3-flash, hy4-flash, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3.1-flash, minimax-m4, longcat-2.5]
-    default_model: glm-5.3-flash
+    # The ids the Go workspace has enabled (the owner turns off the costly ones; new models are on)
+    # are the gateway's opencode-go/ listing, so nothing is listed here.
     data_scope: any
     status: unverified
     legacy: { harness: opencode, selection: "model-gateway step go, through the gateway's opencode key" }
@@ -172,8 +176,6 @@ routes:
     pricing: free
     path: gateway
     gateway: { model_prefix: local/ }
-    models: ["qwen3:8b"]
-    default_model: "qwen3:8b"
     data_scope: any
     # The desktop's GPU server is gone (nix-config, 2026-11-16); only the CPU fallback answers.
     status: disabled
