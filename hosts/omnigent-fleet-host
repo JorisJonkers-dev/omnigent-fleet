@@ -35,6 +35,19 @@ if [ -f "$env_file" ]; then
     # shellcheck disable=SC2154 # set by the eval above
     [ -z "$value" ] || export "$var=$(readlink -f "$value")"
   done
+  # NixOS: the same holds for PATH. Its system entry, /run/current-system/sw/bin, is where the
+  # coreutils live (/usr/bin holds only env), so a sandboxed launcher finds no dirname, mktemp or
+  # cp. Resolve each /run/current-system entry to its store path, which the sandbox reads.
+  resolved=''
+  IFS=:
+  for dir in $PATH; do
+    case $dir in
+    /run/current-system/*) [ ! -d "$dir" ] || dir=$(readlink -f "$dir") ;;
+    esac
+    resolved="${resolved:+$resolved:}$dir"
+  done
+  unset IFS
+  export PATH="$resolved"
   # shellcheck disable=SC2046 # one variable name per word
   pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
