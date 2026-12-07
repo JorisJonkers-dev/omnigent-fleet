@@ -95,6 +95,18 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 	}
 }
 
+func TestEveryWorkerSandboxKeepsNixLd(t *testing.T) {
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+			continue
+		}
+		if cfg := string(f.Body); !strings.Contains(cfg, "env_passthrough:\n            - NIX_LD\n            - NIX_LD_LIBRARY_PATH\n") {
+			t.Errorf("%s does not keep nix-ld's variables in its sandbox:\n%s", f.Path, cfg)
+		}
+	}
+}
+
 func TestAVibeWorkerRunsWithoutAskingAndOthersKeepTheirDefault(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	if cfg := find(files, "bundles/vibe-scout/config.yaml"); !strings.Contains(cfg, "permission_mode: bypassPermissions") {
