@@ -90,6 +90,18 @@ func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
 	}
 }
 
+func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
+	files, _ := Bundles(repoPolicy(t), "../..")
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+			continue
+		}
+		if cfg := string(f.Body); !strings.Contains(cfg, "cwd_allow_hidden:\n            - .venv\n            - .bin\n") {
+			t.Errorf("%s does not keep node_modules/.bin readable:\n%s", f.Path, cfg)
+		}
+	}
+}
+
 func TestAWritingProfileWritesItsWorkspace(t *testing.T) {
 	files, _ := Bundles(repoPolicy(t), "../..")
 	cfg := find(files, "bundles/opencode-implement/config.yaml")
