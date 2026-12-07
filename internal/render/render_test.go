@@ -250,6 +250,13 @@ func TestACritiqueIsToldAboutTheLanguageServers(t *testing.T) {
 	}
 }
 
+func TestAnACPClientStartsFromItsOwnHome(t *testing.T) {
+	cfg := string(HostConfig(repoPolicy(t), policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l", ACPHomes: "/h"}))
+	if !strings.Contains(cfg, "command: /h/vibe/vibe-acp") || !strings.Contains(cfg, "command: /l/claude") {
+		t.Fatalf("Vibe does not start from its own home:\n%s", cfg)
+	}
+}
+
 func TestAHostConfigHasOneGatewayProviderWithOneCredential(t *testing.T) {
 	p := repoPolicy(t)
 	cfg := string(HostConfig(p, policy.Host{Role: "desktop", Name: "d"}, HostOptions{Launchers: "/l"}))

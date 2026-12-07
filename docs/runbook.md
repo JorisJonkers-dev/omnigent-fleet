@@ -68,7 +68,9 @@ uses sudo for the steps that need it.
    - the `omnigent` client and `omnifleet`;
    - the launchers and the generated configs: `~/.omnigent/config.yaml`, `~/.omnigent/worker.env`,
      OpenCode's gateway providers (`omnifleet harness-config opencode`, every model the worker's
-     keys list) and the Vibe home `~/.vibe-litellm` (`omnifleet harness-config vibe`). Every
+     keys list) and Vibe's own directory `~/.local/libexec/omnigent-fleet/vibe`: its launcher, its
+     config (`omnifleet harness-config vibe`) and its gateway key, which only Vibe's sandbox can
+     read (Omnigent grants an ACP agent the directory its command is in). Every
      model goes through the gateway except Claude's and Codex's account sign-ins;
    - Codex signed in to your personal ChatGPT account and the worker signed in to Omnigent: each
      prints a link and a code to open once;
