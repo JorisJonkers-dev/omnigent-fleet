@@ -1,17 +1,20 @@
 Give a sandboxed ACP agent (Vibe) the Omnigent tools.
 
 Omnigent 0.24.0 hands an ACP agent a `serve-mcp` stdio server in `session/new.mcpServers`, and the
-agent starts it inside its own OS sandbox. There it fails twice: `tempfile.gettempdir()` raises at
-import, because the sandbox's TMPDIR exists but is not writable, and the sandbox grants neither
-the relay's bridge folder nor its socket folder. The agent then runs with no Omnigent tools.
+agent starts it inside its own OS sandbox. There it fails twice. It cannot import: several modules
+call `tempfile.gettempdir()` at import, which probes for a writable folder, and in the sandbox
+neither the runner's TMPDIR nor the folder the agent starts it in is writable. And the sandbox
+grants neither the relay's bridge folder nor its socket folder. The agent then runs with no
+Omnigent tools.
 
-This patch falls back to TMPDIR when gettempdir finds no writable folder, and lets the ACP
-executor create the relay's bridge and socket folders before launch and grant only those two to
-the sandbox. hosts/setup.sh applies it after installing omnigent; it is the source half of the
-upstream fix (branch fix/acp-mcp-sandbox-grants), whose tests pass on v0.24.0.
+This patch starts the sandboxed `serve-mcp` with its temp folder set to TMPDIR before any module
+loads, and lets the ACP executor create the relay's bridge and socket folders before launch and
+grant only those two to the sandbox. hosts/setup.sh applies it after installing omnigent. It is
+the source half of the upstream fix (branch fix/acp-mcp-sandbox-grants), whose tests pass on
+v0.24.0.
 
 diff --git a/omnigent/harnesses/claude_native/bridge.py b/omnigent/harnesses/claude_native/bridge.py
-index d5e9d62fc..ca99ca09d 100644
+index d5e9d62fc..b3e186fcf 100644
 --- a/omnigent/harnesses/claude_native/bridge.py
 +++ b/omnigent/harnesses/claude_native/bridge.py
 @@ -234,7 +234,28 @@ def _pinned_temp_parent() -> Path | None:
@@ -58,7 +61,7 @@ index d5e9d62fc..ca99ca09d 100644
      """
      Build the Claude Code MCP config for the Omnigent bridge server.
  
-@@ -2414,12 +2440,19 @@ def build_mcp_config(bridge_dir: Path, *, python_executable: str | None = None)
+@@ -2414,24 +2440,51 @@ def build_mcp_config(bridge_dir: Path, *, python_executable: str | None = None)
      :param python_executable: Python executable to run, e.g.
          ``"/path/to/.venv/bin/python"``. ``None`` uses
          :data:`sys.executable`.
@@ -76,9 +79,56 @@ index d5e9d62fc..ca99ca09d 100644
 +                str(bridge_dir),
 +                str(_TRUSTED_PARENT),
 +                socket_dir=str(socket_dir) if socket_dir is not None else None,
++                pin_tempdir=socket_dir is not None,
              )
          }
      }
+ 
+ 
++# Runs serve-mcp with ``tempfile.tempdir`` set to ``TMPDIR`` before any Omnigent module
++# loads. Several harness bridges call :func:`tempfile.gettempdir` at import, which
++# probes for a writable folder; in an agent's OS sandbox neither ``TMPDIR`` nor the
++# working directory the agent starts it in is writable, so the probe would fail.
++_SERVE_MCP_PINNED_TEMPDIR = (
++    "import os, runpy, tempfile; "
++    "tempfile.tempdir = os.path.abspath(os.environ['TMPDIR']); "
++    "runpy.run_module('omnigent.harnesses.claude_native.bridge', "
++    "run_name='__main__', alter_sys=True)"
++)
++
++
+ def _serve_mcp_entry(
+-    python: str, bridge_dir: str, tmpdir: str, *, socket_dir: str | None = None
++    python: str,
++    bridge_dir: str,
++    tmpdir: str,
++    *,
++    socket_dir: str | None = None,
++    pin_tempdir: bool = False,
+ ) -> _JsonObject:
+     """One Claude Code MCP server entry that runs ``serve-mcp`` for a bridge directory.
+ 
+     :param socket_dir: Directory for its control socket, or ``None`` for the shared
+         harness socket root.
++    :param pin_tempdir: Take ``tmpdir`` as the temp folder without probing it for
++        writes, for a ``serve-mcp`` an agent starts inside its OS sandbox.
+     """
+     from omnigent.runtime.harnesses.paths import HARNESS_TMP_PARENT_ENV_VAR
+ 
+@@ -2447,8 +2500,11 @@ def _serve_mcp_entry(
+         "command": python,
+         "args": [
+             "-I",
+-            "-m",
+-            "omnigent.harnesses.claude_native.bridge",
++            *(
++                ["-c", _SERVE_MCP_PINNED_TEMPDIR]
++                if pin_tempdir
++                else ["-m", "omnigent.harnesses.claude_native.bridge"]
++            ),
+             "serve-mcp",
+             "--bridge-dir",
+             bridge_dir,
 diff --git a/omnigent/inner/_acp_omnigent_mcp.py b/omnigent/inner/_acp_omnigent_mcp.py
 index da261e59f..cbb3a36dc 100644
 --- a/omnigent/inner/_acp_omnigent_mcp.py
