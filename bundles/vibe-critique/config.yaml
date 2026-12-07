@@ -13,6 +13,7 @@ os_env:
         cwd_allow_hidden:
             - .venv
             - .bin
+            - .mise
         type: auto
         write_paths: []
     type: caller_process

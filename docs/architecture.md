@@ -139,9 +139,10 @@ cache, because a cache one worker writes is code another worker runs: Cargo and 
 configuration and binaries from their homes. The cost is slower first builds.
 
 Omnigent hides every entry whose name starts with a dot, in the workspace and under each read
-grant. The worker bundles keep two names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own
-default, and `.bin`, because the clients and language servers mise installs from npm (Pi,
-pyright, the TypeScript server) start from `node_modules/.bin`. Every other dot-named entry stays
+grant. The worker bundles keep three names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own
+default, and `.bin` and `.mise`, because the clients and language servers mise installs from npm
+(Pi, pyright, the TypeScript server) start from `node_modules/.bin` and load their packages from
+mise's store in `node_modules/.mise`. Every other dot-named entry stays
 hidden, credentials included.
 
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the

@@ -96,7 +96,7 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
 			continue
 		}
-		if cfg := string(f.Body); !strings.Contains(cfg, "cwd_allow_hidden:\n            - .venv\n            - .bin\n") {
+		if cfg := string(f.Body); !strings.Contains(cfg, "cwd_allow_hidden:\n            - .venv\n            - .bin\n            - .mise\n") {
 			t.Errorf("%s does not keep node_modules/.bin readable:\n%s", f.Path, cfg)
 		}
 	}
