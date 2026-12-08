@@ -349,6 +349,13 @@ $host_block"
   [ -n "$tools_root" ] || fail "the rendered host config names no tools_root"
   tool_vars=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" env 2>/dev/null |
     grep -E '^export (GOROOT|JAVA_HOME|RUSTUP_HOME|RUSTUP_TOOLCHAIN)=' | sed 's/^export //' | tr -d "'\"") || tool_vars=''
+  # Rust builds share the host: Cargo starts one rustc per core in every session, so a few
+  # concurrent builds fill the builds cgroup. Each session gets a quarter of the cores (at least
+  # two), and dev and test builds keep only line tables (file and line in backtraces), which
+  # shrinks what the linker holds in memory. Both override the repository's own settings.
+  cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 8)
+  cargo_jobs=$((cores / 4))
+  [ "$cargo_jobs" -ge 2 ] || cargo_jobs=2
   opencode_skip=''
   if command -v opencode >/dev/null 2>&1 && version_ge "$(opencode --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)" "$OPENCODE_BELOW"; then
     opencode_skip='
@@ -361,7 +368,10 @@ PATH=$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_v
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
-OMNIFLEET_SECRETS_DIR=$secrets$nix_ld$opencode_skip" "the session environment"
+OMNIFLEET_SECRETS_DIR=$secrets
+CARGO_BUILD_JOBS=$cargo_jobs
+CARGO_PROFILE_DEV_DEBUG=line-tables-only
+CARGO_PROFILE_TEST_DEBUG=line-tables-only$nix_ld$opencode_skip" "the session environment"
 
   section "  4d sign-ins"
   for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
