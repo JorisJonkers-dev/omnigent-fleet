@@ -87,6 +87,8 @@ func TestAWatcherReportsEachChangeOnceAndNeverAStateThatStays(t *testing.T) {
 		{"back", pressureFile("0", "0"), pressureFile("0", "0"), "oom_kill 3\n", nil},
 		{"unparsable", "garbage\n", pressureFile("0", "0"), "oom_kill 3\n", []string{"main/memory.pressure: memory.pressure: no some line"}},
 		{"still unparsable", "garbage\n", pressureFile("0", "0"), "oom_kill 3\n", nil},
+		{"counter reset by a new cgroup", pressureFile("0", "0"), pressureFile("0", "0"), "oom_kill 0\n", nil},
+		{"a kill after the reset", pressureFile("0", "0"), pressureFile("0", "0"), "oom_kill 1\n", []string{"killed 1 build process(es) at memory.max in builds (1 in all)"}},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			for name, body := range map[string]string{mainP: step.main, buildsP: step.builds, events: step.evts} {
