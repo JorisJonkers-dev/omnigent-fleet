@@ -71,9 +71,27 @@ func TestIsBuildNamesCompilersLinkersAndBuildScripts(t *testing.T) {
 		comm string
 		want bool
 	}{
-		{"rustc", true},
-		{"rust-lld", true},
 		{"cargo", true},
+		{"rustc", true},
+		{"rustdoc", true},
+		{"sccache", true},
+		{"rust-lld", true},
+		{"ld", true},
+		{"ld.lld", true},
+		{"lld", true},
+		{"ld.bfd", true},
+		{"ld.gold", true},
+		{"ld.mold", true},
+		{"mold", true},
+		{"cc", true},
+		{"c++", true},
+		{"gcc", true},
+		{"g++", true},
+		{"cc1", true},
+		{"cc1plus", true},
+		{"collect2", true},
+		{"clang", true},
+		{"clang++", true},
 		{"build-script-bu", true},
 		{"node", false},
 		{"python3", false},
@@ -205,6 +223,20 @@ func TestRunReportsFailedMovesAndEndsWithTheContext(t *testing.T) {
 		}
 	})
 	if err != nil || reports != 2 {
+		t.Fatalf("Run = %v after %d reports", err, reports)
+	}
+}
+
+func TestRunKeepsSweepingOnceMovesSucceedUntilTheContextEnds(t *testing.T) {
+	tr := newTree(t, map[string]string{"10": "rustc"}) // the first move fails: no builds cgroup yet
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	reports := 0
+	err := Run(ctx, tr.group, tr.proc, 5*time.Millisecond, func(error) {
+		reports++
+		tr.withBuilds()
+	})
+	if err != nil || reports != 1 || !strings.Contains(tr.read(filepath.Join(tr.group.Builds, "cgroup.procs")), "10") {
 		t.Fatalf("Run = %v after %d reports", err, reports)
 	}
 }
