@@ -190,6 +190,14 @@ the builds; past `memory.max` it kills one build process, and the host and its o
 on. On macOS, and on a service without delegation, the mover ends at once and builds share the
 host's limits.
 
+The mover also reports, every five seconds, to the journal: when the full memory pressure of `main`
+(the ten-second average) reaches 5%, when the some pressure of `builds` reaches 50%, when either falls
+back below, and each build process the kernel killed at `memory.max`. It reports a change, never a
+state that stays, so a journal alert on these lines needs no rate limit.
+`OMNIFLEET_MAIN_PRESSURE_FULL` and `OMNIFLEET_BUILD_PRESSURE_SOME` set the two thresholds. It polls
+instead of using kernel pressure triggers, which an unprivileged account may only set with windows
+that are a multiple of two seconds.
+
 ## Delegation
 
 Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a

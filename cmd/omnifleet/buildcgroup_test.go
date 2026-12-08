@@ -102,3 +102,49 @@ func TestBuildCgroupReportsAMoveItCannotMakeAndRunsUntilTheContextEnds(t *testin
 		t.Fatalf("err %v, stderr %q", err, errOut.String())
 	}
 }
+
+func TestBuildCgroupRefusesAPressureThresholdThatIsNotANumber(t *testing.T) {
+	for _, name := range []string{"OMNIFLEET_MAIN_PRESSURE_FULL", "OMNIFLEET_BUILD_PRESSURE_SOME"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			root, proc := cgroupHost(h, "0::/system.slice/x.service/main\n")
+			h.vars[name] = "lots"
+			h.expectErr(name, "build-cgroup", "--cgroup-root", root, "--proc", proc)
+		})
+	}
+}
+
+func TestBuildCgroupReportsMemoryPressureUnlessTurnedOff(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		every   string
+		reports bool
+	}{
+		{"on", "10ms", true},
+		{"off", "0", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			root, proc := cgroupHost(h, "0::/system.slice/x.service/main\n")
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			var errOut bytes.Buffer
+			err := cmdBuildCgroup(ctx, []string{"--cgroup-root", root, "--proc", proc, "--interval", "10ms", "--pressure-interval", tc.every, "--main-pressure", "7"}, env{
+				getenv: func(name string) string {
+					if name == "OMNIFLEET_BUILD_PRESSURE_SOME" {
+						return "40"
+					}
+					return ""
+				},
+				stdout: io.Discard,
+				stderr: &errOut,
+			})
+			// The fake cgroup has no memory.pressure, so a running watch says it cannot read it.
+			out := errOut.String()
+			got := strings.Contains(out, "main full >= 7, builds some >= 40") && strings.Contains(out, "cannot watch")
+			if err != nil || got != tc.reports {
+				t.Fatalf("err %v, stderr %q", err, errOut.String())
+			}
+		})
+	}
+}
