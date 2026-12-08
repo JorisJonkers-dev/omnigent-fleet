@@ -171,6 +171,25 @@ more). `omnigent-fleet-host` lists every other variable it sets (the toolchain v
 `OMNIGENT_RUNNER_ENV_PASSTHROUGH`, Omnigent's own setting for that. Without it a session sees none
 of them.
 
+### Memory
+
+On NixOS the host service runs with cgroup delegation (nix-config's `omnigentWorker` module:
+`Delegate=yes`, `DelegateSubgroup=main`). The host, its sessions and their harnesses run in the
+service's `main` subgroup, which has no memory limit of its own; the service's `MemoryMax` is only a
+backstop that keeps the desktop alive. Builds are what grow: a few concurrent Rust builds, each with
+a linker near a gigabyte, filled the old service-wide `MemoryHigh` and the kernel throttled every
+process under it, the host included, until the server marked the host offline.
+
+`omnifleet build-cgroup`, which `omnigent-fleet-host` starts beside the host, creates a `builds`
+subgroup with the limits the module passes (`OMNIFLEET_BUILD_MEMORY_HIGH`,
+`OMNIFLEET_BUILD_MEMORY_MAX`, `OMNIFLEET_BUILD_CPU_WEIGHT`) and moves every compiler, linker and
+Cargo process it finds in `main` there, four times a second. A process started by a moved one starts
+in `builds` already. Sandboxes see no `/sys`, so a build cannot move itself; the mover runs outside
+them, as the worker account, which owns the delegated cgroup. Past `memory.high` the kernel slows
+the builds; past `memory.max` it kills one build process, and the host and its other sessions run
+on. On macOS, and on a service without delegation, the mover ends at once and builds share the
+host's limits.
+
 ## Delegation
 
 Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a

@@ -41,6 +41,9 @@ const usage = `omnifleet: the fleet's policy, bundles and model routing for Omni
               [--route ID] [--harness pi|opencode|vibe]
               [--catalog FILE] [--gateway-models FILE]   choose the role's worker and model; without
                                                          --catalog, models.dev's live catalog
+  build-cgroup [--memory-high V] [--memory-max V] [--cpu-weight N] [--once]
+                                                         move the host's compilers and linkers into
+                                                         a cgroup with its own memory ceiling
 
 V is the repository's visibility: public, private or unknown. An unknown visibility counts as
 private, so no route that may keep prompts sees it. A critique needs --writer-vendor, the vendor
@@ -82,6 +85,7 @@ func start(ctx context.Context, args []string, e env) int {
 		"models":         cmdModels,
 		"resolve":        cmdResolve,
 		"drift":          cmdDrift,
+		"build-cgroup":   cmdBuildCgroup,
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
