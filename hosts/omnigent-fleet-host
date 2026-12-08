@@ -52,6 +52,16 @@ if [ -f "$env_file" ]; then
   pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
 
+# Builds in a cgroup of their own. A NixOS service with cgroup delegation (nix-config's
+# services.omnigentWorker) sets the builds' limits here; `omnifleet build-cgroup` then moves each
+# compiler and linker out of the host's cgroup into one with that ceiling, so a burst of Rust builds
+# slows or fails a build instead of stalling the host until the server marks it offline. It runs
+# outside every sandbox, for as long as the host runs; it is started again if it fails, and ends at
+# once where there is no delegated cgroup.
+if [ -n "${OMNIFLEET_BUILD_MEMORY_HIGH:-}${OMNIFLEET_BUILD_MEMORY_MAX:-}" ] && command -v omnifleet >/dev/null 2>&1; then
+  (until omnifleet build-cgroup; do sleep 5; done) &
+fi
+
 if proxy_env; then
   # Bundler's mirror setting has a name the shell cannot export; env passes it.
   exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$proxy_basic/gem/" omnigent "$@"
