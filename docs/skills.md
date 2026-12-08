@@ -29,6 +29,7 @@ instead of our own" and "Routing".
 | `spawn: true` | `supervisor` bundle | Adds `sys_session_create`: the coordinator starts a registered `fleet-*` agent on another host (`placement: host`), for heavy work on the desktop |
 | The owner's Claude profile | `supervisor`, unconfined | agent-kit's skills (delegate, estate, review, TDD and others), MCP servers and language servers, already curated |
 | No inherited skills or MCP | worker bundles | Workers get only what their sandbox allows; they read the task and the repository |
+| `rust-build-hygiene`, `rust-memory-efficient` | `skills/`; shipped in the `*-implement` bundles (both), the `*-critique` bundles (memory) and `supervisor` (both) | Our own, because no community skill covers a build host that many sessions share (#67, #68). A sub-agent under `supervisor/agents/` ships none, because Claude Code takes every Markdown file there for a subagent, so the implementer instructions carry the main rules. Whether a Pi, OpenCode or Vibe worker loads a bundle skill is still to be confirmed; the instructions don't depend on it |
 
 ## Routing
 
@@ -95,7 +96,7 @@ Essentials:
 - **Coordinator:** superpowers and mattpocock/skills, as the owner's Claude profile already
   installs them, plus Polly's `cross-review` and `fanout` from upstream. Overlapping triggers
   compete, so do not add gstack's review or brainstorming skills on top.
-- **Pi and OpenCode workers:** nothing by default. When a profile needs a skill, pin it with
+- **Pi and OpenCode workers:** only the fleet's own Rust skills, by role. When a profile needs a skill, pin it with
   `npx skills` and its lockfile into the host account's `~/.agents/skills`, which Pi, OpenCode
   and Codex all read. Pi also reads `.agents/skills` in the repository.
 - **Vibe:** no public documentation says Vibe reads SKILL.md, so the `vibe-*` profiles get none.

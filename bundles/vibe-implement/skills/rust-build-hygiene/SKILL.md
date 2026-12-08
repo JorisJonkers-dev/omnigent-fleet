@@ -1,0 +1,44 @@
+---
+name: rust-build-hygiene
+description: How to build, check and test Rust cheaply on a host shared with other sessions. Use before running cargo build, check, test, clippy or run in any Rust repository, and when a Rust build is slow or is killed.
+---
+
+# Rust build hygiene
+
+Many sessions build Rust on one host at once, and builds share one memory ceiling. Every crate
+you compile, every link and every feature combination costs all of them memory and time.
+
+## The inner loop
+
+- Use `cargo check` (or `cargo clippy`) while you edit. Build or test only when you need a
+  binary or a test result.
+- Scope every command to what you changed: `-p <crate>`, `--lib`, `--bin <name>`,
+  `--test <file>`, and a test name filter (`cargo test -p foo parser::`).
+- Compile the tests once with `cargo test --no-run`, then run the filtered tests you need.
+- Use `cargo nextest run` where the repository already uses it. Don't add it.
+- If the repository has its own entry point (`task`, `just`, `make`, `./x`, a script), use it
+  for the checks it defines, and apply these rules to the cargo commands you run yourself.
+
+## Never
+
+- `cargo clean`, or deleting `target/`. You throw away what you'll then rebuild.
+- `--release`, unless the task is about release behaviour or performance.
+- `--all-features`, or a new feature combination just to try something. Each combination
+  compiles its own copy of the affected crates.
+- `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS` or a toolchain switch (`+nightly`, `rustup override`):
+  each invalidates every compiled crate. A new `CARGO_TARGET_DIR` starts from nothing.
+- A `-j` higher than `CARGO_BUILD_JOBS`, or unsetting the host's `CARGO_*` settings. The host
+  sets the jobs per session and line-tables-only debug info for dev and test builds. A build can
+  differ from CI there; that is expected.
+
+## When a build is killed
+
+A build that dies with `signal: 9, SIGKILL` (or `(signal: 9, SIGKILL: kill)`) hit the builds'
+memory ceiling: other sessions were building too. Don't retry the whole workspace. Retry once
+with `-j 2` on the one crate or target that failed. If that fails as well, stop and report it.
+
+## When a build is slow
+
+Run `cargo build --timings -p <crate>` once and read `target/cargo-timings/cargo-timing.html`
+before you change anything about the build. Report what is on the critical path. Don't change
+the repository's profiles, linker or dependencies to speed up your own build unless the task asks.
