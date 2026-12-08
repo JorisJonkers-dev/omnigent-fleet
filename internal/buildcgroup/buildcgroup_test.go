@@ -157,7 +157,7 @@ func TestSetupMakesTheBuildsDirectoryWhenItIsMissing(t *testing.T) {
 
 func TestSetupOpensUpABuildsCgroupAnEarlierStartLeftClosed(t *testing.T) {
 	tr := newTree(t, nil).withBuilds()
-	if err := os.Chmod(tr.group.Builds, 0o700); err != nil {
+	if err := os.Chmod(tr.group.Builds, 0o700); err != nil { //nolint:gosec // a directory of the test's own tree, closed on purpose
 		t.Fatal(err)
 	}
 	if err := Setup(tr.group, Limits{}); err != nil {
