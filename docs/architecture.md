@@ -149,7 +149,9 @@ system without a setup run, and a garbage collection never removes a store path 
 names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are
 running on the desktop. There is no shared writable
 cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
-configuration and binaries from their homes. The cost is slower first builds.
+configuration and binaries from their homes. The cost is slower first builds. For Rust,
+[build-cache.md](build-cache.md) designs a cache that a trusted warmer writes and workers only read
+(#65); it is not built yet.
 
 Omnigent hides every entry whose name starts with a dot, in the workspace and under each read
 grant. The worker bundles keep three names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own
