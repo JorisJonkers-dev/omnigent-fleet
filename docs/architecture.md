@@ -205,6 +205,10 @@ core; and `CARGO_PROFILE_DEV_DEBUG` and `CARGO_PROFILE_TEST_DEBUG` set to `line-
 keeps file and line in backtraces and shrinks the objects the linker holds in memory. Settings from
 the environment override a repository's own profiles, so a worker's build can differ from CI there;
 the implementer instructions say so. No `RUSTFLAGS` is set: it would change every crate's hash.
+`scripts/rust-measure.sh` measures what these settings cost and save on real repositories: wall
+time and peak memory of a cold build and of a rebuild after one touched file, with Cargo's defaults,
+with the fleet's settings and, with `--linkers`, with mold or wild; with `--analyzer` also the
+memory of `rust-analyzer analysis-stats`.
 
 ## Delegation
 
