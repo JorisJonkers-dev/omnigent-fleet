@@ -48,6 +48,39 @@ func TestTheSupervisorBundleShipsTheCoordinatorSkill(t *testing.T) {
 	}
 }
 
+func TestEachWorkerBundleShipsItsRolesSkillsAndNoSubAgentShipsAny(t *testing.T) {
+	files, err := Bundles(fixturePolicy(t), fixtureRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		bundle string
+		want   []string
+	}{
+		{"pi-implement", []string{"rust-build-hygiene", "rust-memory-efficient"}},
+		{"vibe-critique", []string{"rust-memory-efficient"}},
+		{"pi-scout", nil},
+		{"supervisor", []string{"fleet-routing", "rust-build-hygiene", "rust-memory-efficient"}},
+	} {
+		t.Run(tc.bundle, func(t *testing.T) {
+			var got []string
+			for _, f := range files {
+				if rest, ok := strings.CutPrefix(f.Path, "bundles/"+tc.bundle+"/skills/"); ok {
+					got = append(got, strings.TrimSuffix(rest, "/SKILL.md"))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("%s ships %v, want %v", tc.bundle, got, tc.want)
+			}
+		})
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, "bundles/supervisor/agents/") && strings.Contains(f.Path, "/skills/") {
+			t.Errorf("a sub-agent ships a skill, which Claude Code would load as a subagent: %s", f.Path)
+		}
+	}
+}
+
 func TestBundlesFailWhenTheCoordinatorSkillIsMissing(t *testing.T) {
 	if _, err := Bundles(fixturePolicy(t), t.TempDir()); err == nil {
 		t.Error("no error for a missing skill")
