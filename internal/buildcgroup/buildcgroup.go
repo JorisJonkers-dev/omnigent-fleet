@@ -78,11 +78,20 @@ func Locate(cgroupFile []byte, root string) (Cgroup, error) {
 	return Cgroup{}, fmt.Errorf("%w: no cgroup v2 entry", ErrNotDelegated)
 }
 
+// readable is the builds cgroup's mode: only the worker account changes it, and every account
+// may read its limits, pressure and processes, as it can for every other cgroup on the host.
+const readable fs.FileMode = 0o755 //nolint:gosec // a cgroup, whose files the kernel guards; reading it is how its state is checked
+
 // Setup creates the builds cgroup, turns on the memory and cpu controllers for the service's
 // subgroups, and writes the limits. It is safe to run again on a cgroup it has set up before.
 func Setup(c Cgroup, l Limits) error {
-	if err := os.Mkdir(c.Builds, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.Mkdir(c.Builds, readable); err != nil && !errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("create %s: %w", c.Builds, err)
+	}
+	// Mkdir leaves a builds cgroup from an earlier start, or one made under a stricter umask, as
+	// it was; set the mode every time.
+	if err := os.Chmod(c.Builds, readable); err != nil {
+		return fmt.Errorf("open up %s: %w", c.Builds, err)
 	}
 	if err := write(filepath.Join(filepath.Dir(c.Builds), "cgroup.subtree_control"), "+memory +cpu"); err != nil {
 		return err
