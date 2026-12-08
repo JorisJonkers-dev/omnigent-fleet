@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // cgroupHost lays out a fake cgroup mount and procfs under the harness directory: this process
@@ -79,5 +83,22 @@ func TestBuildCgroupFailsOnABadFlagASetupItCannotWriteOrAMainItCannotList(t *tes
 			}
 			h.expectErr(tc.want, append([]string{"build-cgroup", "--cgroup-root", root, "--proc", proc}, tc.args...)...)
 		})
+	}
+}
+
+func TestBuildCgroupReportsAMoveItCannotMakeAndRunsUntilTheContextEnds(t *testing.T) {
+	h := newHarness(t)
+	root, proc := cgroupHost(h, "0::/system.slice/x.service/main\n")
+	_ = os.Remove(filepath.Join(root, "system.slice", "x.service", "builds", "cgroup.procs"))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	var errOut bytes.Buffer
+	err := cmdBuildCgroup(ctx, []string{"--cgroup-root", root, "--proc", proc, "--interval", "10ms"}, env{
+		getenv: func(string) string { return "" },
+		stdout: io.Discard,
+		stderr: &errOut,
+	})
+	if err != nil || !strings.Contains(errOut.String(), "builds/cgroup.procs") {
+		t.Fatalf("err %v, stderr %q", err, errOut.String())
 	}
 }
