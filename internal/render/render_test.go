@@ -107,6 +107,18 @@ func TestEveryWorkerSandboxKeepsNixLd(t *testing.T) {
 	}
 }
 
+func TestEveryWorkerSandboxKeepsTheHostsCargoLimits(t *testing.T) {
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+			continue
+		}
+		if cfg := string(f.Body); !strings.Contains(cfg, "            - CARGO_BUILD_JOBS\n            - CARGO_PROFILE_DEV_DEBUG\n            - CARGO_PROFILE_TEST_DEBUG\n") {
+			t.Errorf("%s does not keep the host's Cargo limits in its sandbox:\n%s", f.Path, cfg)
+		}
+	}
+}
+
 func TestAVibeWorkerRunsWithoutAskingAndOthersKeepTheirDefault(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	if cfg := find(files, "bundles/vibe-scout/config.yaml"); !strings.Contains(cfg, "permission_mode: bypassPermissions") {

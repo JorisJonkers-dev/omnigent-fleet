@@ -190,6 +190,14 @@ the builds; past `memory.max` it kills one build process, and the host and its o
 on. On macOS, and on a service without delegation, the mover ends at once and builds share the
 host's limits.
 
+Cargo itself is bounded too. `hosts/setup.sh` writes three Cargo settings into `worker.env`, and
+every worker profile lets them through its sandbox (`env_passthrough`): `CARGO_BUILD_JOBS`, a
+quarter of the host's cores and at least two, so one session's build no longer starts a `rustc` per
+core; and `CARGO_PROFILE_DEV_DEBUG` and `CARGO_PROFILE_TEST_DEBUG` set to `line-tables-only`, which
+keeps file and line in backtraces and shrinks the objects the linker holds in memory. Settings from
+the environment override a repository's own profiles, so a worker's build can differ from CI there;
+the implementer instructions say so. No `RUSTFLAGS` is set: it would change every crate's hash.
+
 ## Delegation
 
 Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a

@@ -10,6 +10,8 @@ acceptance and the limits that stop you. Do that task and nothing else.
 - Work only on the base commit you were given. If the checkout is not at it, stop and say so.
 - Change only the paths the task names. Run its checks before you finish.
 - Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH. Build caches live in your session's own home and start empty.
+- Rust: the host sets CARGO_BUILD_JOBS and line-tables-only debug info for dev and test builds,
+  so a build may differ from CI there. Keep them: never pass a higher -j and never set RUSTFLAGS.
 - Do not commit, push, merge or publish. The coordinator integrates your patch.
 - Fetch dependencies only through the estate package proxy, packages.jorisjonkers.dev (npm, PyPI,
   Go, Cargo, Maven and Gradle). The host points each package manager at it; keep those settings.

@@ -194,8 +194,12 @@ func AllowHidden() []string { return []string{".venv", ".bin", ".mise"} }
 // start through nix-ld, which finds the real loader by NIX_LD. Without it nix-ld falls back to
 // /run/current-system, which no sandbox has, and every shell command fails ("Unable to open the
 // original loader"). The host wrapper sets both to store paths; elsewhere they are unset and
-// passing them changes nothing. Neither holds a credential.
-func EnvPassthrough() []string { return []string{"NIX_LD", "NIX_LD_LIBRARY_PATH"} }
+// passing them changes nothing. The Cargo variables are the host's build limits for Rust
+// (hosts/setup.sh writes them into worker.env): jobs per session and line-tables-only debug info.
+// None of these holds a credential.
+func EnvPassthrough() []string {
+	return []string{"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG"}
+}
 
 func sandboxSpec(pr policy.Profile) map[string]any {
 	// The coordinator is the owner's own Claude Code, as trusted as an interactive session. A
@@ -237,6 +241,8 @@ func instructions(pr policy.Profile, routes []policy.Route) string {
 	} else {
 		b.WriteString("- Change only the paths the task names. Run its checks before you finish.\n")
 		b.WriteString("- Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH. Build caches live in your session's own home and start empty.\n")
+		b.WriteString("- Rust: the host sets CARGO_BUILD_JOBS and line-tables-only debug info for dev and test builds,\n")
+		b.WriteString("  so a build may differ from CI there. Keep them: never pass a higher -j and never set RUSTFLAGS.\n")
 		b.WriteString("- Do not commit, push, merge or publish. The coordinator integrates your patch.\n")
 	}
 	switch pr.Network {

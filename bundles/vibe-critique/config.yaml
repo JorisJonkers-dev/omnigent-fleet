@@ -18,6 +18,9 @@ os_env:
         env_passthrough:
             - NIX_LD
             - NIX_LD_LIBRARY_PATH
+            - CARGO_BUILD_JOBS
+            - CARGO_PROFILE_DEV_DEBUG
+            - CARGO_PROFILE_TEST_DEBUG
         type: auto
         write_paths: []
     type: caller_process
