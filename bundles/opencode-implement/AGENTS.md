@@ -12,6 +12,10 @@ acceptance and the limits that stop you. Do that task and nothing else.
 - Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH. Build caches live in your session's own home and start empty.
 - Rust: the host sets CARGO_BUILD_JOBS and line-tables-only debug info for dev and test builds,
   so a build may differ from CI there. Keep them: never pass a higher -j and never set RUSTFLAGS.
+  Use cargo check while you edit, and build or test only the crate and tests you changed
+  (-p, --lib, --test, a test name filter). Never cargo clean, --release or --all-features unless
+  the task asks. A build killed with signal 9 hit the shared memory ceiling: retry once with -j 2
+  on that crate only. The rust-build-hygiene and rust-memory-efficient skills have the details.
 - Do not commit, push, merge or publish. The coordinator integrates your patch.
 - Fetch dependencies only through the estate package proxy, packages.jorisjonkers.dev (npm, PyPI,
   Go, Cargo, Maven and Gradle). The host points each package manager at it; keep those settings.
