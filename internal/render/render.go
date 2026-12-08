@@ -72,7 +72,7 @@ func Bundles(p policy.Policy, skillsRoot string) ([]File, error) {
 		dir := "bundles/" + pr.ID + "/"
 		coords = append(coords, File{Path: dir + "config.yaml", Body: cfg}, File{Path: dir + "AGENTS.md", Body: md})
 	}
-	skills, err := skillFiles(skillsRoot)
+	skills, err := skillFiles(p, skillsRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -111,16 +111,41 @@ func bundle(p policy.Policy, pr policy.Profile, workers []string) (cfg, md []byt
 	return cfg, []byte(instructions(pr, routes)), nil
 }
 
-// skillFiles copies the coordinator's skills into its bundle. A skill the list names must exist
+// skillsOf is the skills a profile's own bundle ships. The coordinator gets how to route a
+// delegation and the Rust rules it reviews patches against; an implementer the Rust build and
+// memory rules; a critic the memory rules. A sub-agent under the coordinator's agents/ ships none:
+// Claude Code takes every Markdown file there for a Claude subagent. Its instructions carry the
+// rules that matter most instead.
+func skillsOf(pr policy.Profile) []string {
+	switch {
+	case pr.Integration:
+		return []string{"fleet-routing", "rust-build-hygiene", "rust-memory-efficient"}
+	case pr.Role == "implement":
+		return []string{"rust-build-hygiene", "rust-memory-efficient"}
+	case pr.Role == "critique":
+		return []string{"rust-memory-efficient"}
+	}
+	return nil
+}
+
+// skillFiles copies the skills into the bundles that ship them. A skill a list names must exist
 // as <skillsRoot>/skills/<name>/SKILL.md, or the render fails.
-func skillFiles(root string) ([]File, error) {
+func skillFiles(p policy.Policy, root string) ([]File, error) {
 	var files []File
-	for _, name := range []string{"fleet-routing"} {
-		body, err := os.ReadFile(filepath.Join(root, "skills", name, "SKILL.md")) //nolint:gosec // the repository's own skills folder
-		if err != nil {
-			return nil, fmt.Errorf("supervisor skill: %w", err)
+	add := func(bundle string, names []string) error {
+		for _, name := range names {
+			body, err := os.ReadFile(filepath.Join(root, "skills", name, "SKILL.md")) //nolint:gosec // the repository's own skills folder
+			if err != nil {
+				return fmt.Errorf("%s skill: %w", bundle, err)
+			}
+			files = append(files, File{Path: "bundles/" + bundle + "/skills/" + name + "/SKILL.md", Body: body})
 		}
-		files = append(files, File{Path: "bundles/supervisor/skills/" + name + "/SKILL.md", Body: body})
+		return nil
+	}
+	for _, pr := range p.Profiles.Profiles {
+		if err := add(pr.ID, skillsOf(pr)); err != nil {
+			return nil, err
+		}
 	}
 	return files, nil
 }
@@ -243,6 +268,10 @@ func instructions(pr policy.Profile, routes []policy.Route) string {
 		b.WriteString("- Toolchains for Go, Rust, Python, Ruby, Kotlin and TypeScript are on PATH. Build caches live in your session's own home and start empty.\n")
 		b.WriteString("- Rust: the host sets CARGO_BUILD_JOBS and line-tables-only debug info for dev and test builds,\n")
 		b.WriteString("  so a build may differ from CI there. Keep them: never pass a higher -j and never set RUSTFLAGS.\n")
+		b.WriteString("  Use cargo check while you edit, and build or test only the crate and tests you changed\n")
+		b.WriteString("  (-p, --lib, --test, a test name filter). Never cargo clean, --release or --all-features unless\n")
+		b.WriteString("  the task asks. A build killed with signal 9 hit the shared memory ceiling: retry once with -j 2\n")
+		b.WriteString("  on that crate only. The rust-build-hygiene and rust-memory-efficient skills have the details.\n")
 		b.WriteString("- Do not commit, push, merge or publish. The coordinator integrates your patch.\n")
 	}
 	switch pr.Network {
