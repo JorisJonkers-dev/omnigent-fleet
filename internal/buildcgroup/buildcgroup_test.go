@@ -150,8 +150,21 @@ func TestSetupMakesTheBuildsDirectoryWhenItIsMissing(t *testing.T) {
 	if err := Setup(tr.group, Limits{}); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(tr.group.Builds); err != nil || !fi.IsDir() {
-		t.Fatalf("builds: %v", err)
+	if fi, err := os.Stat(tr.group.Builds); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("builds: %v, mode %v", err, fi.Mode())
+	}
+}
+
+func TestSetupOpensUpABuildsCgroupAnEarlierStartLeftClosed(t *testing.T) {
+	tr := newTree(t, nil).withBuilds()
+	if err := os.Chmod(tr.group.Builds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := Setup(tr.group, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(tr.group.Builds); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("builds: %v, mode %v", err, fi.Mode())
 	}
 }
 
@@ -163,6 +176,10 @@ func TestSetupReportsWhatItCannotWrite(t *testing.T) {
 		want  string
 	}{
 		{"no service cgroup", func(tr *tree) { tr.group.Builds = filepath.Join(tr.root, "gone", "builds") }, Limits{}, "create"},
+		{"builds a dangling link", func(tr *tree) {
+			_ = os.RemoveAll(tr.group.Builds)
+			_ = os.Symlink(filepath.Join(tr.root, "gone"), tr.group.Builds)
+		}, Limits{}, "open up"},
 		{"no subtree_control", func(tr *tree) { _ = os.Remove(filepath.Join(filepath.Dir(tr.group.Builds), "cgroup.subtree_control")) }, Limits{}, "cgroup.subtree_control"},
 		{"no memory.max", func(tr *tree) { _ = os.Remove(filepath.Join(tr.group.Builds, "memory.max")) }, Limits{MemoryMax: "1G"}, "memory.max"},
 	} {
