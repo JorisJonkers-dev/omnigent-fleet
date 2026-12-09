@@ -128,6 +128,31 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 	}
 }
 
+func TestEveryWorkerSeesItsRepositorysGitAndCI(t *testing.T) {
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
+	for _, f := range files {
+		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+			continue
+		}
+		cfg := string(f.Body)
+		for _, name := range []string{".git", ".github", ".cargo", ".gitignore", ".gitattributes"} {
+			if !strings.Contains(cfg, "            - "+name+"\n") {
+				t.Errorf("%s hides %s, so git or the repository's CI is out of reach:\n%s", f.Path, name, cfg)
+			}
+		}
+	}
+}
+
+func TestNoWorkerSeesACredentialFile(t *testing.T) {
+	for _, name := range AllowHidden() {
+		for _, secret := range []string{".env", ".netrc", ".npmrc", ".pypirc", ".ssh", ".aws", ".docker", ".claude", ".codex", ".omnigent", ".gnupg", ".kube"} {
+			if name == secret {
+				t.Errorf("AllowHidden keeps %s readable: it can hold a credential", name)
+			}
+		}
+	}
+}
+
 func TestEveryWorkerSandboxKeepsNixLd(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {

@@ -211,8 +211,25 @@ func bundleConfig(pr policy.Profile, routes []policy.Route, workers []string) []
 // keeps .venv. The clients and language servers mise installs from npm (Pi, pyright, the
 // TypeScript server) start from node_modules/.bin under the toolchain grant and load their
 // packages from mise's store in node_modules/.mise, so either hidden stops them before they run
-// ("Operation not permitted"). None of these names holds a credential.
-func AllowHidden() []string { return []string{".venv", ".bin", ".mise"} }
+// ("Operation not permitted").
+//
+// The rest are a repository's own files. A worker clones its repository into its workspace and
+// works there, so git needs `.git`, and most work needs the repository's configuration: its CI
+// (`.github`), Cargo's project settings (`.cargo`), the git attributes and ignores, and the
+// checked-in tool settings. Hidden, a worker sees a tree without its workflows or CI plan and
+// cannot run git at all. None of these names holds a credential: a clone made from a public HTTPS
+// URL keeps no token in `.git/config`, Cargo keeps registry tokens in `credentials.toml` under
+// CARGO_HOME (the session's private home), and `.env`, `.netrc`, `.npmrc`, `.ssh`, `.aws` and the
+// agents' own homes (`.claude`, `.codex`, `.omnigent`) stay hidden.
+func AllowHidden() []string {
+	return []string{
+		".venv", ".bin", ".mise",
+		".git", ".github", ".gitignore", ".gitattributes", ".gitmodules", ".gitleaks.toml", ".gitleaksignore",
+		".cargo", ".fork", ".editorconfig", ".release-please-manifest.json",
+		".golangci.yml", ".golangci.yaml", ".pre-commit-config.yaml", ".tool-versions", ".rustfmt.toml",
+		".python-version", ".ruby-version", ".nvmrc", ".dockerignore", ".markdownlint.yaml", ".prettierrc",
+	}
+}
 
 // EnvPassthrough are the variables a worker sandbox keeps on top of Omnigent's default allowlist.
 // On NixOS the precompiled toolchains (uv's Pythons, Omnigent's own sandbox helper among them)
