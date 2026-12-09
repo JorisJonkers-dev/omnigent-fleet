@@ -26,6 +26,6 @@ rust-analyzer = "2026-11-30"
 # starts it), Codex on the owner's personal ChatGPT sign-in, and the Vibe CLI, whose vibe-acp
 # hosts/vibe-acp starts. gh for pull requests; hosts/gh picks its token per owner.
 "npm:@anthropic-ai/claude-code" = "2.1.337"
-"npm:@openai/codex" = "0.174.0"
+"npm:@openai/codex" = "0.175.0"
 "pipx:mistral-vibe" = { version = "3.2.1", uvx_args = "--default-index https://pypi.org/simple" }
 gh = "2.106.1"
