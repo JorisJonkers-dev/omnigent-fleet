@@ -15,6 +15,28 @@ os_env:
             - .venv
             - .bin
             - .mise
+            - .git
+            - .github
+            - .gitignore
+            - .gitattributes
+            - .gitmodules
+            - .gitleaks.toml
+            - .gitleaksignore
+            - .cargo
+            - .fork
+            - .editorconfig
+            - .release-please-manifest.json
+            - .golangci.yml
+            - .golangci.yaml
+            - .pre-commit-config.yaml
+            - .tool-versions
+            - .rustfmt.toml
+            - .python-version
+            - .ruby-version
+            - .nvmrc
+            - .dockerignore
+            - .markdownlint.yaml
+            - .prettierrc
         env_passthrough:
             - NIX_LD
             - NIX_LD_LIBRARY_PATH

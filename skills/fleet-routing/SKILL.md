@@ -67,11 +67,15 @@ whatever their name says. Fleet workers start only through `sys_session_send` or
 - A Pi or Vibe worker reads and writes only its `workspace`, the folder it starts in. An
   OpenCode worker's own shell runs outside the OS sandbox (upstream #11719): it can write
   anywhere the worker account can and read the worker's secrets, so give OpenCode only
-  public work. Give a writing worker the worktree it works in as its `workspace`
-  (`~/Projects/<owner>/worktrees/<repo>/<name>`), never the main clone, and never a parent
-  folder of the worktree. Git does not work inside the sandbox: a worktree's `.git` and the
-  main clone are out of its reach, so the worker edits and builds, and you read its diff and
-  commit.
+  public work. Start the worker with `git: {branch_name, base_branch}` so it gets a folder of
+  its own (`~/Projects/<owner>/<repo>-worktrees/<branch>`), never the main clone. A worktree's
+  `.git` points into the main clone, outside the sandbox, so git does not work in it, and the
+  host's local branches can be stale. The brief's first step is a fresh clone inside the
+  workspace: `git clone --branch <base> https://github.com/<owner>/<repo>.git repo`, then all
+  work in `repo/`. `.git`, `.github`, `.cargo` and the other repository dotfiles are readable
+  there. The worker may commit locally on a branch of its clone; it cannot push (no
+  credentials). It ends its report with `git -C repo diff <base>` (or `git format-patch`)
+  in full, which you apply, check and commit.
 - Workers started with `placement: host` are not your children: `sys_session_send` and
   `sys_session_close` refuse them (`session_out_of_tree`). Stop one with
   `sys_session_update` and `archived: true`.

@@ -157,8 +157,13 @@ Omnigent hides every entry whose name starts with a dot, in the workspace and un
 grant. The worker bundles keep three names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own
 default, and `.bin` and `.mise`, because the clients and language servers mise installs from npm
 (Pi, pyright, the TypeScript server) start from `node_modules/.bin` and load their packages from
-mise's store in `node_modules/.mise`. Every other dot-named entry stays
-hidden, credentials included.
+mise's store in `node_modules/.mise`. They also keep a repository's own dot-named files readable:
+`.git`, `.github`, `.cargo`, the git attributes and ignores, and checked-in tool settings
+(`AllowHidden` in `internal/render/render.go` lists them). A worker clones its repository into
+its workspace and works there, so git runs inside the sandbox and the repository's CI is in
+view. A worktree does not work: its `.git` points into the main clone, outside the sandbox. Every
+other dot-named entry stays hidden, credentials included (`.env`, `.netrc`, `.npmrc`, `.ssh`,
+`.aws`, the agents' homes).
 
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 public-only `free` access group: a Pi worker reaches no billed model, whatever its prompt says, and
