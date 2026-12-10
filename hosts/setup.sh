@@ -321,7 +321,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   omnifleet() { if [ -x "$fleet_cli" ]; then "$fleet_cli" "$@"; else (cd "$repo" && go run ./cmd/omnifleet "$@"); fi; }
 
   section "  4c launchers and harness configs"
-  for script in omnigent-fleet-host claude gh git-credential-fleet; do
+  for script in omnigent-fleet-host mbx-memory.sh:mbx-memory claude gh git-credential-fleet; do
     src="$here/${script%%:*}"
     dst="$bin/${script#*:}"
     if cmp -s "$src" "$dst"; then ok "$dst"

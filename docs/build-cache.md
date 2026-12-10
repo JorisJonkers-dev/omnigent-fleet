@@ -51,6 +51,9 @@ restore.
   It skips a `target` that is a link, so it removes only the ordinary `target/` folders mbx has not
   adopted yet; mbx adopts a checkout's `target/` on its first build there.
 - The builds cgroup (`architecture.md`, Memory) still caps what all builds use together. mbx's
-  scheduler decides how many compilers start; the cgroup is the backstop.
+  scheduler decides how many compilers start; the cgroup is the backstop. The host wrapper sizes
+  the scheduler's memory budget from the cgroup's own ceiling (`MBX_SCHEDULER_MEMORY`, 85% of
+  `OMNIFLEET_BUILD_MEMORY_HIGH`), so mbx stops admitting compiles where the kernel would throttle
+  them.
 - CI is unchanged: the reusable Rust workflow in github-workflows keeps `Swatinem/rust-cache`.
   `jdx/mr-boxington-action` can replace it later.
