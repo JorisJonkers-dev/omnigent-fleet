@@ -12,10 +12,18 @@ you compile, every link and every feature combination costs all of them memory a
 
 - Use `cargo check` (or `cargo clippy`) while you edit. Build or test only when you need a
   binary or a test result.
+- Use `--message-format=short` on `cargo check` / `cargo clippy` loops to keep error output small.
+- Apply machine-applicable fixes with `cargo fix --allow-dirty` and `cargo clippy --fix
+  --allow-dirty`; worktrees are always dirty.
+- Silence warnings from dependencies with `cargo clippy -- --cap-lints warn` only when they bury
+  your own; never as a way to pass CI.
 - Scope every command to what you changed: `-p <crate>`, `--lib`, `--bin <name>`,
   `--test <file>`, and a test name filter (`cargo test -p foo parser::`).
 - Compile the tests once with `cargo test --no-run`, then run the filtered tests you need.
 - Use `cargo nextest run` where the repository already uses it. Don't add it.
+- If rust-analyzer runs in the session, give it its own build folder (`cargo.targetDir = true`
+  in `rust-analyzer.toml`, or `rust-analyzer.cargo.targetDir` in editor settings) so it does not
+  hold Cargo's build lock while you build.
 - If the repository has its own entry point (`task`, `just`, `make`, `./x`, a script), use it
   for the checks it defines, and apply these rules to the cargo commands you run yourself.
 
@@ -30,6 +38,11 @@ you compile, every link and every feature combination costs all of them memory a
 - A `-j` higher than `CARGO_BUILD_JOBS`, or unsetting the host's `CARGO_*` settings. The host
   sets the jobs per session and line-tables-only debug info for dev and test builds. A build can
   differ from CI there; that is expected.
+
+## Dependencies
+
+- Adding a dependency is an architectural change. Check whether the workspace already has one
+  that does the job, prefer `[workspace.dependencies]`, and give the reason in the report.
 
 ## When a build is killed
 
