@@ -395,7 +395,8 @@ OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
   fi
   put "$HOME/.omnigent/worker.env" "# The environment every worker session starts with (written by hosts/setup.sh): each pinned
 # toolchain's bin directory first on PATH, not mise shims, which fail outside a pinned directory.
-PATH=$mbx_data/bin:$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+# PATH is quoted: on macOS mbx's shim lives under ~/Library/Application Support.
+PATH=\"$mbx_data/bin:$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin\"${tool_vars:+
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
