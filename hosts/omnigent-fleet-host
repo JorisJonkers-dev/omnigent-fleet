@@ -6,22 +6,23 @@
 #
 # - ~/.omnigent/worker.env: PATH with each pinned toolchain's bin directory first, and the
 #   toolchain variables (written by hosts/setup.sh).
-# - The package proxy settings (omnigent-fleet-proxy-env, beside this script), from the proxy key
-#   in the worker account. Read at start, never written into the service definition. Without the
-#   key, workers start without the proxy settings and a *-implement session cannot install.
-# - The compile scheduler's memory budget (mbx-memory, beside this script): 85% of the builds
-#   cgroup's ceiling, so mbx stops admitting compiles where the kernel would throttle them.
-#
 # Omnigent hands a session only an allowlist of the service's environment, so every other name
 # set here is listed in OMNIGENT_RUNNER_ENV_PASSTHROUGH.
 #
-# hosts/setup.sh copies this file, proxy-env.sh and mbx-memory.sh to ~/.local/bin. The gateway key is
-# not read here: Omnigent's gateway provider reads the worker account's secret file itself.
+# hosts/setup.sh copies this file and mbx-memory.sh (the compile scheduler's memory budget, below)
+# to ~/.local/bin. The gateway key is not read here: Omnigent's gateway provider reads the worker
+# account's secret file itself.
 set -eu
 
-here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=hosts/proxy-env.sh
-. "$here/omnigent-fleet-proxy-env"
+# pass NAME...: let Omnigent sessions see these variables. Omnigent hands a session only an
+# allowlist of its service's environment (PATH, HOME and a few more); every other name must be
+# listed in OMNIGENT_RUNNER_ENV_PASSTHROUGH, Omnigent's own setting for that.
+pass() {
+  for name in "$@"; do
+    OMNIGENT_RUNNER_ENV_PASSTHROUGH="${OMNIGENT_RUNNER_ENV_PASSTHROUGH:+$OMNIGENT_RUNNER_ENV_PASSTHROUGH,}$name"
+  done
+  export OMNIGENT_RUNNER_ENV_PASSTHROUGH
+}
 
 env_file="$HOME/.omnigent/worker.env"
 if [ -f "$env_file" ]; then
@@ -54,6 +55,20 @@ if [ -f "$env_file" ]; then
   pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
 
+# NixOS: TLS clients find their CA bundle at /etc/ssl/certs, which links into /etc/static, a link
+# into the store that no sandbox has; git, curl, Cargo and Python then fail every TLS connection.
+# Name the bundle by its store path, which every sandbox reads, in the variables those clients
+# read. nix-config restarts this service when a rebuild changes the system path.
+ca=$(readlink -f /etc/ssl/certs/ca-certificates.crt 2>/dev/null || true)
+case $ca in
+/nix/store/*)
+  for var in SSL_CERT_FILE NIX_SSL_CERT_FILE GIT_SSL_CAINFO CURL_CA_BUNDLE CARGO_HTTP_CAINFO REQUESTS_CA_BUNDLE; do
+    export "$var=$ca"
+    pass "$var"
+  done
+  ;;
+esac
+
 # Builds in a cgroup of their own. A NixOS service with cgroup delegation (nix-config's
 # services.omnigentWorker) sets the builds' limits here; `omnifleet build-cgroup` then moves each
 # compiler and linker out of the host's cgroup into one with that ceiling, so a burst of Rust builds
@@ -68,18 +83,13 @@ fi
 # than the builds cgroup: the kernel then throttles compilers mbx has already admitted. When the
 # cgroup has a memory ceiling, size the budget from it instead (hosts/mbx-memory.sh does the
 # arithmetic): 85% of OMNIFLEET_BUILD_MEMORY_HIGH, in whole MiB, unless the service already set one.
-if [ -n "${OMNIFLEET_BUILD_MEMORY_HIGH:-}" ] && [ -z "${MBX_SCHEDULER_MEMORY:-}" ] && [ -f "$here/mbx-memory" ]; then
+if [ -n "${OMNIFLEET_BUILD_MEMORY_HIGH:-}" ] && [ -z "${MBX_SCHEDULER_MEMORY:-}" ] && [ -f "$(dirname "$0")/mbx-memory" ]; then
   # shellcheck source=hosts/mbx-memory.sh
-  . "$here/mbx-memory"
+  . "$(dirname "$0")/mbx-memory"
   if budget=$(mbx_scheduler_memory "$OMNIFLEET_BUILD_MEMORY_HIGH"); then
     export MBX_SCHEDULER_MEMORY="$budget"
   fi
 fi
 [ -z "${MBX_SCHEDULER_MEMORY:-}" ] || pass MBX_SCHEDULER_MEMORY
 
-if proxy_env; then
-  # Bundler's mirror setting has a name the shell cannot export; env passes it.
-  exec env "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$proxy_basic/gem/" omnigent "$@"
-fi
-echo "omnigent-fleet-host: no package proxy key (hosts/setup.sh copies it); workers start without the package proxy" >&2
 exec omnigent "$@"

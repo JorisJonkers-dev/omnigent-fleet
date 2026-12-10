@@ -48,6 +48,12 @@ os_env:
             - MBX_SCHEDULER_TESTS
             - MBX_SHARE_WORKSPACE_ROOT
             - MBX_GC_MAX_TOTAL_SIZE
+            - SSL_CERT_FILE
+            - NIX_SSL_CERT_FILE
+            - GIT_SSL_CAINFO
+            - CURL_CA_BUNDLE
+            - CARGO_HTTP_CAINFO
+            - REQUESTS_CA_BUNDLE
         type: auto
         write_paths: []
     type: caller_process

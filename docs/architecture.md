@@ -143,7 +143,11 @@ start, because a sandbox has no `/run/current-system`. Omnigent strips every var
 does not allow, so each worker profile allows the two `NIX_LD` variables (`env_passthrough`), and
 the relay that Vibe starts for its Omnigent tools and the launcher of each isolated shell carry
 them too (`hosts/patches/omnigent`). Without them nix-ld looks for its loader under `/run/current-system`,
-and every sandboxed shell command fails. nix-config's `omnigentWorker` module
+and every sandboxed shell command fails. The same holds for TLS: `/etc/ssl/certs` links into
+`/etc/static`, which no sandbox has, so the wrapper names the CA bundle by its store path in
+`SSL_CERT_FILE`, `NIX_SSL_CERT_FILE`, `GIT_SSL_CAINFO`, `CURL_CA_BUNDLE`, `CARGO_HTTP_CAINFO` and
+`REQUESTS_CA_BUNDLE`, which every worker profile lets through; without them git, curl, Cargo and
+Python fail every TLS connection in a sandbox. nix-config's `omnigentWorker` module
 restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
 system without a setup run, and a garbage collection never removes a store path the running service
 names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are
@@ -167,13 +171,12 @@ other dot-named entry stays hidden, credentials included (`.env`, `.netrc`, `.np
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 public-only `free` access group: a Pi worker reaches no billed model, whatever its prompt says, and
 the coordinator never sends it private work. Omnigent gives a harness one provider per host, so Pi
-cannot hold a second, private key. OpenCode's free rungs use `LITELLM_OMNIGENT_FREE_KEY`, also public-only. The package proxy key reaches workers as an environment
-value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
-into the service definition; it grants reads of public packages only.
+cannot hold a second, private key. OpenCode's free rungs use `LITELLM_OMNIGENT_FREE_KEY`, also public-only. Workers install packages
+from the public registries; each repository's own package manager config holds its 7-day release age.
 
 Omnigent hands a session only an allowlist of the service's environment (`PATH`, `HOME` and a few
 more). `omnigent-fleet-host` lists every other variable it sets (the toolchain variables and
-`OMNIFLEET_*` from `worker.env`, and the package proxy settings) in
+`OMNIFLEET_*` from `worker.env`) in
 `OMNIGENT_RUNNER_ENV_PASSTHROUGH`, Omnigent's own setting for that. Without it a session sees none
 of them.
 

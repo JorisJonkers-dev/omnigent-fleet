@@ -14,7 +14,7 @@
 #                            patch may touch, and integration refuses a patch outside them
 #   network  inference: only the route's model endpoint
 #            web: any public host (research)
-#            packages: the model endpoint plus the package proxy and GitHub reads
+#            packages: the model endpoint plus the public package registries and GitHub reads
 #
 # Implementers get no open web: a worker that can write and reach any host can be steered by one
 # page into sending private code anywhere. When an implementer needs documentation, it reports
@@ -44,7 +44,7 @@ roles:
     access: read-only
     network: web
   - id: implement
-    description: Implementer for a scoped change with named paths and checks, using the package proxy.
+    description: Implementer for a scoped change with named paths and checks.
     access: write-assigned
     network: packages
   - id: critique

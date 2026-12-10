@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>JorisJonkers-dev/renovate-config"],
-  "npmrc": "registry=https://packages.jorisjonkers.dev/npm/\n@jorisjonkers-dev:registry=https://npm.pkg.github.com\n@anthropic-ai:registry=https://registry.npmjs.org/\n@openai:registry=https://registry.npmjs.org/\n@earendil-works:registry=https://registry.npmjs.org/\n",
+  "npmrc": "@jorisjonkers-dev:registry=https://npm.pkg.github.com\n@anthropic-ai:registry=https://registry.npmjs.org/\n@openai:registry=https://registry.npmjs.org/\n@earendil-works:registry=https://registry.npmjs.org/\n",
   "customManagers": [
     {
       "customType": "regex",

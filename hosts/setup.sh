@@ -18,7 +18,7 @@
 #                administrator (macOS: created here; NixOS: nix-config's omnigent module)
 #   2 clone      the fleet's public clone in the worker's ~/Projects, at --ref, and the inventory
 #   3 secrets    the worker's keys and sign-ins, each in a file only the worker reads: the four
-#                gateway keys and the package proxy key (copied from yours), a Claude token and
+#                gateway keys (copied from yours), a Claude token and
 #                one GitHub token per owner (pasted once), and your git identity
 #   4 worker     as the worker: toolchains and clients (Claude Code, Codex, Pi, OpenCode, Vibe, gh),
 #                the omnigent client, the harness configs (every model through the gateway except
@@ -119,9 +119,6 @@ worker_phase() {
   mbx_cache="$HOME/.cache/mbx"
   # shellcheck source=hosts/versions.env
   . "$here/versions.env"
-  # shellcheck source=hosts/proxy-env.sh
-  . "$here/proxy-env.sh"
-  proxy_env || true
   secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
   bin="$HOME/.local/bin"
   acp_homes="$HOME/.local/libexec/omnigent-fleet"
@@ -253,7 +250,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   section "  4b the omnigent client"
   omnigent_version() { command -v omnigent >/dev/null 2>&1 && omnigent --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1; }
   have=$(omnigent_version || true)
-  # From pypi.org, without the package proxy's 7-day hold, like the other agent clients.
+  # From pypi.org, without the 7-day release age, like the other agent clients.
   index='--default-index https://pypi.org/simple'
   if [ "$have" = "$OMNIGENT_VERSION" ]; then
     ok "omnigent $have"
@@ -324,7 +321,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   omnifleet() { if [ -x "$fleet_cli" ]; then "$fleet_cli" "$@"; else (cd "$repo" && go run ./cmd/omnifleet "$@"); fi; }
 
   section "  4c launchers and harness configs"
-  for script in omnigent-fleet-host mbx-memory.sh:mbx-memory proxy-env.sh:omnigent-fleet-proxy-env claude gh git-credential-fleet; do
+  for script in omnigent-fleet-host mbx-memory.sh:mbx-memory claude gh git-credential-fleet; do
     src="$here/${script%%:*}"
     dst="$bin/${script#*:}"
     if cmp -s "$src" "$dst"; then ok "$dst"
@@ -395,7 +392,8 @@ OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
   fi
   put "$HOME/.omnigent/worker.env" "# The environment every worker session starts with (written by hosts/setup.sh): each pinned
 # toolchain's bin directory first on PATH, not mise shims, which fail outside a pinned directory.
-PATH=$mbx_data/bin:$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+# PATH is quoted: on macOS mbx's shim lives under ~/Library/Application Support.
+PATH=\"$mbx_data/bin:$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin\"${tool_vars:+
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
@@ -556,17 +554,6 @@ for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_
     printf '%s' "$key" | put_secret "$secrets/$name" && did "$name"
   fi
 done
-packages="$worker_home/.config/jorisjonkers/packages-token"
-own_packages="${XDG_CONFIG_HOME:-$HOME/.config}/jorisjonkers/packages-token"
-if has_secret "$packages" && as_worker cat "$packages" | cmp -s - "$own_packages"; then
-  ok "the package proxy key"
-elif [ ! -s "$own_packages" ]; then
-  miss "no package proxy key at $own_packages" "run agent-kit setup, which writes it"
-elif [ "$check" = true ]; then
-  would "copy the package proxy key"
-else
-  put_secret "$packages" < "$own_packages" && did "the package proxy key"
-fi
 if has_secret "$secrets/CLAUDE_CODE_OAUTH_TOKEN"; then
   ok "the Claude token"
 elif [ "$check" = true ]; then
