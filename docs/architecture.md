@@ -143,7 +143,11 @@ start, because a sandbox has no `/run/current-system`. Omnigent strips every var
 does not allow, so each worker profile allows the two `NIX_LD` variables (`env_passthrough`), and
 the relay that Vibe starts for its Omnigent tools and the launcher of each isolated shell carry
 them too (`hosts/patches/omnigent`). Without them nix-ld looks for its loader under `/run/current-system`,
-and every sandboxed shell command fails. nix-config's `omnigentWorker` module
+and every sandboxed shell command fails. The same holds for TLS: `/etc/ssl/certs` links into
+`/etc/static`, which no sandbox has, so the wrapper names the CA bundle by its store path in
+`SSL_CERT_FILE`, `NIX_SSL_CERT_FILE`, `GIT_SSL_CAINFO`, `CURL_CA_BUNDLE`, `CARGO_HTTP_CAINFO` and
+`REQUESTS_CA_BUNDLE`, which every worker profile lets through; without them git, curl, Cargo and
+Python fail every TLS connection in a sandbox. nix-config's `omnigentWorker` module
 restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
 system without a setup run, and a garbage collection never removes a store path the running service
 names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are

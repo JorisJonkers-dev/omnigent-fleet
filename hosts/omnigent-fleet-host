@@ -52,6 +52,20 @@ if [ -f "$env_file" ]; then
   pass $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$env_file" | grep -v '^PATH$')
 fi
 
+# NixOS: TLS clients find their CA bundle at /etc/ssl/certs, which links into /etc/static, a link
+# into the store that no sandbox has; git, curl, Cargo and Python then fail every TLS connection.
+# Name the bundle by its store path, which every sandbox reads, in the variables those clients
+# read. nix-config restarts this service when a rebuild changes the system path.
+ca=$(readlink -f /etc/ssl/certs/ca-certificates.crt 2>/dev/null || true)
+case $ca in
+/nix/store/*)
+  for var in SSL_CERT_FILE NIX_SSL_CERT_FILE GIT_SSL_CAINFO CURL_CA_BUNDLE CARGO_HTTP_CAINFO REQUESTS_CA_BUNDLE; do
+    export "$var=$ca"
+    pass "$var"
+  done
+  ;;
+esac
+
 # Builds in a cgroup of their own. A NixOS service with cgroup delegation (nix-config's
 # services.omnigentWorker) sets the builds' limits here; `omnifleet build-cgroup` then moves each
 # compiler and linker out of the host's cgroup into one with that ceiling, so a burst of Rust builds
