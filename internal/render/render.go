@@ -241,8 +241,10 @@ func AllowHidden() []string {
 // The MBX variables point mbx at the cache every sandbox shares (HostOptions.Home) and set its
 // scheduler and collection budget. None of these holds a credential.
 func EnvPassthrough() []string {
-	return []string{"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
-		"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE"}
+	return []string{
+		"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+		"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE",
+	}
 }
 
 func sandboxSpec(pr policy.Profile) map[string]any {
