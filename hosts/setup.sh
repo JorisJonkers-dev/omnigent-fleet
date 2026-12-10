@@ -92,6 +92,18 @@ put() {
   fi
 }
 
+# load_daemon PLIST LABEL: write PLIST from stdin as a root launchd daemon, then load it. Written
+# through a .new file so a run that dies halfway leaves the loaded plist untouched; bootout before
+# bootstrap so a second run replaces the job instead of failing on the one already loaded.
+load_daemon() {
+  sudo tee "$1.new" >/dev/null
+  sudo mv "$1.new" "$1"
+  sudo chown root:wheel "$1"
+  sudo chmod 644 "$1"
+  sudo launchctl bootout "system/$2" >/dev/null 2>&1 || true
+  sudo launchctl bootstrap system "$1" || fail "launchd did not load $1"
+}
+
 # version_ge A B: A >= B, numerically per dot-separated field.
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$2" ]; }
 
@@ -593,7 +605,7 @@ elif [ "$os" = Darwin ]; then
   as_worker mkdir -p "$(dirname "$log")"
   # A launchd daemon runs as the worker at boot without a login; `omnigent host enable` can only
   # install a launch agent for the account that runs it.
-  sudo tee "$plist.new" >/dev/null <<PLIST
+  load_daemon "$plist" "$label" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -624,12 +636,46 @@ elif [ "$os" = Darwin ]; then
 </dict>
 </plist>
 PLIST
-  sudo mv "$plist.new" "$plist"
-  sudo chown root:wheel "$plist"
-  sudo chmod 644 "$plist"
-  sudo launchctl bootout "system/$label" >/dev/null 2>&1 || true
-  sudo launchctl bootstrap system "$plist" || fail "launchd did not load $plist"
   did "started $label as $worker (log $log)"
+  # A second daemon sweeps the disk every Sunday at 04:00: scripts/disk-sweep.sh deletes the Cargo
+  # build output no build has touched for a week and reports the worktrees nobody has touched for
+  # two weeks (it deletes none of them). It runs the worker's clone of this repository, as the
+  # worker, so the sweep changes with a pull, and logs beside the service. A missed run fires at
+  # the next login, which is safe: the sweep deletes nothing that is in use and reports the rest.
+  sweep_label=dev.jorisjonkers.omnigent-disk-sweep
+  sweep_plist="/Library/LaunchDaemons/$sweep_label.plist"
+  sweep_log="$worker_home/.omnigent/logs/host/disk-sweep.log"
+  # The pinned toolchains' bin directories, from the worker's hosts/workers/mise.toml: a daemon
+  # starts with none of the worker's shell setup, and cargo-clean-all is one of those tools.
+  sweep_bins=$(as_worker env MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || sweep_bins=''
+  load_daemon "$sweep_plist" "$sweep_label" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$sweep_label</string>
+  <key>UserName</key><string>$worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>$clone/scripts/disk-sweep.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>$worker_home</string>
+    <key>USER</key><string>$worker</string>
+    <key>LOGNAME</key><string>$worker</string>
+    <key>SHELL</key><string>/bin/zsh</string>
+    <key>PATH</key><string>$worker_home/.local/bin${sweep_bins:+:$sweep_bins}:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>WorkingDirectory</key><string>$worker_home</string>
+  <key>StartCalendarInterval</key><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>$sweep_log</string>
+  <key>StandardErrorPath</key><string>$sweep_log</string>
+</dict>
+</plist>
+PLIST
+  did "started $sweep_label as $worker, Sundays at 04:00 (log $sweep_log)"
 else
   unit=omnigent-host.service
   systemctl cat "$unit" >/dev/null 2>&1 || fail "there is no $unit; enable nix-config's services.omnigentWorker and deploy"
