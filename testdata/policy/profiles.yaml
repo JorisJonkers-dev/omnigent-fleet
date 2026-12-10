@@ -19,7 +19,7 @@ roles:
     access: read-only
     network: web
   - id: implement
-    description: Implementer for a scoped change with named paths and checks, using the package proxy.
+    description: Implementer for a scoped change with named paths and checks.
     access: write-assigned
     network: packages
   - id: critique

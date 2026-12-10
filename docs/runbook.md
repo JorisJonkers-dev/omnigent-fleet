@@ -26,7 +26,7 @@ account, `omnigent`: a standard user with no administrator rights and its own ho
 clients, keys and sign-ins.
 
 One command sets a host up, run as yourself after agent-kit setup (which mints the worker's
-gateway keys and writes the package proxy key). On NixOS, deploy nix-config's
+gateway keys). On NixOS, deploy nix-config's
 `services.omnigentWorker` first: it declares the account and the `omnigent-host` unit.
 
 ```sh
@@ -49,7 +49,6 @@ uses sudo for the steps that need it.
      `LITELLM_OMNIGENT_OPENCODE_KEY` and `LITELLM_OMNIGENT_FREE_KEY` (OpenCode) and
      `LITELLM_OMNIGENT_VIBE_KEY` (Vibe). A key cannot tell which client calls it, so the Vibe
      plans and the public-only free pool each have their own;
-   - the package proxy key, copied;
    - `CLAUDE_CODE_OAUTH_TOKEN`: paste the output of `claude setup-token`, run with your personal
      subscription. `hosts/claude`, the worker's one Claude (default `~/.claude`), reads it just
      before Claude starts;
@@ -100,8 +99,8 @@ uses sudo for the steps that need it.
 
 `~/.omnigent/worker.env` is the environment every session starts with: each pinned toolchain's
 bin directory first on PATH, not mise shims, which fail outside a directory that pins the tool.
-The service starts through `omnigent-fleet-host`, which loads it and the package proxy settings
-and names them in `OMNIGENT_RUNNER_ENV_PASSTHROUGH`; no key is in it. Both hosts are
+The service starts through `omnigent-fleet-host`, which loads it
+and names its variables in `OMNIGENT_RUNNER_ENV_PASSTHROUGH`; no key is in it. Both hosts are
 `always_on: false`; when the desktop is offline, the coordinator runs the work on its own host.
 
 ## 3. Register the bundles
