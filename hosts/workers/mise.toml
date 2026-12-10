@@ -21,11 +21,11 @@ rust-analyzer = "2026-11-30"
 # The agent clients below are kept at their latest release without the package proxy's 7-day
 # hold: they come from public npm (scoped registries in the npmrc hosts/proxy-env.sh writes) and
 # pypi.org, and Renovate (renovate.json) bumps them as soon as they are published.
-"npm:@earendil-works/pi-coding-agent" = "1.8.0"
+"npm:@earendil-works/pi-coding-agent" = "1.9.0"
 # The clients the worker account runs: Claude Code for the coordinator (hosts/claude
 # starts it), Codex on the owner's personal ChatGPT sign-in, and the Vibe CLI, whose vibe-acp
 # hosts/vibe-acp starts. gh for pull requests; hosts/gh picks its token per owner.
 "npm:@anthropic-ai/claude-code" = "2.1.337"
 "npm:@openai/codex" = "0.175.0"
-"pipx:mistral-vibe" = { version = "3.2.1", uvx_args = "--default-index https://pypi.org/simple" }
+"pipx:mistral-vibe" = { version = "3.2.2", uvx_args = "--default-index https://pypi.org/simple" }
 gh = "2.106.1"
