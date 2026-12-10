@@ -287,13 +287,32 @@ func TestAHostConfigGrantsEveryWorkerTheToolchainsReadOnly(t *testing.T) {
 		t.Fatal("a host without tools_root got sandbox grants")
 	}
 	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d", ToolsRoot: "/tools"}, HostOptions{Launchers: "/l"}))
-	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and uv's Pythons and write only their workspace"} {
+	for _, want := range []string{"sandbox_grants:", "read_paths:", "- /tools", "Workers read the toolchains and uv's Pythons"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("host config lacks %q:\n%s", want, cfg)
 		}
 	}
 	if strings.Contains(cfg, "write_paths") {
 		t.Errorf("the host config grants a writable path:\n%s", cfg)
+	}
+}
+
+func TestAWorkerHomeSharesTheRustBuildStateWithEverySandbox(t *testing.T) {
+	for _, c := range []struct{ os, home, shim string }{
+		{"linux", "/home/w", "/home/w/.local/share/mbx"},
+		{"darwin", "/Users/w", "/Users/w/Library/Application Support/mbx"},
+	} {
+		cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d", OS: c.os, ToolsRoot: c.home + "/.local/share/mise"}, HostOptions{Launchers: "/l", Home: c.home}))
+		for _, want := range []string{"- " + c.home + "/.rustup", "- " + c.shim, "write_paths:\n            - " + c.home + "/.cache/mbx\n"} {
+			if !strings.Contains(cfg, want) {
+				t.Errorf("%s host config lacks %q:\n%s", c.os, want, cfg)
+			}
+		}
+	}
+	for _, name := range []string{"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE"} {
+		if !slices.Contains(EnvPassthrough(), name) {
+			t.Errorf("sandboxes do not get %s", name)
+		}
 	}
 }
 

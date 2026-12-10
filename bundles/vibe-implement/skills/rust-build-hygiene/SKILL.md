@@ -8,6 +8,19 @@ description: How to build, check and test Rust cheaply on a host shared with oth
 Many sessions build Rust on one host at once, and builds share one memory ceiling. Every crate
 you compile, every link and every feature combination costs all of them memory and time.
 
+## mbx
+
+Cargo runs through mbx on fleet hosts: `command -v cargo` names mbx's shim, and builds end with an
+`mbx[cache]:` line. mbx restores compilations other sessions already made, keeps `target` as a
+link into its cache and cleans it up, and schedules compilers across all sessions.
+
+- Use plain `cargo`. If `cargo` is not the shim, run the same command as `mbx build`, `mbx test`,
+  `mbx check` or `mbx clippy`.
+- Never set `CARGO_TARGET_DIR`, `RUSTC_WRAPPER` or `MBX_*`, and never replace or delete the
+  `target` link. mbx then stops caching or managing that build.
+- When a build is slower than expected, run `mbx explain --last` before anything else, and report
+  the misses it names.
+
 ## The inner loop
 
 - Use `cargo check` (or `cargo clippy`) while you edit. Build or test only when you need a
@@ -29,7 +42,8 @@ you compile, every link and every feature combination costs all of them memory a
 
 ## Never
 
-- `cargo clean`, or deleting `target/`. You throw away what you'll then rebuild.
+- `cargo clean`, or deleting `target/`. You throw away what you'll then rebuild; mbx collects
+  build output itself.
 - `--release`, unless the task is about release behaviour or performance.
 - `--all-features`, or a new feature combination just to try something. Each combination
   compiles its own copy of the affected crates.
@@ -52,6 +66,7 @@ with `-j 2` on the one crate or target that failed. If that fails as well, stop 
 
 ## When a build is slow
 
-Run `cargo build --timings -p <crate>` once and read `target/cargo-timings/cargo-timing.html`
+Run `mbx explain --last` first: a miss it explains is cheaper to fix than a slow crate. Then run
+`cargo build --timings -p <crate>` once and read `target/cargo-timings/cargo-timing.html`
 before you change anything about the build. Report what is on the critical path. Don't change
 the repository's profiles, linker or dependencies to speed up your own build unless the task asks.

@@ -113,6 +113,10 @@ version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n 
 worker_phase() {
   [ "$(id -un)" = "$worker" ] || { echo "setup.sh --worker runs as $worker" >&2; exit 2; }
   cd "$HOME"
+  # mbx's Cargo shim (written by `mbx setup`, in mbx's data directory) and its cache, which every
+  # sandbox may write (omnifleet host-config --home).
+  if [ "$os" = Darwin ]; then mbx_data="$HOME/Library/Application Support/mbx"; else mbx_data="$HOME/.local/share/mbx"; fi
+  mbx_cache="$HOME/.cache/mbx"
   # shellcheck source=hosts/versions.env
   . "$here/versions.env"
   # shellcheck source=hosts/proxy-env.sh
@@ -171,6 +175,21 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
     fi
     tools=$(MISE_CEILING_PATHS="$here" mise --cd "$here/workers" bin-paths 2>/dev/null | paste -sd: -) || tools=''
     [ -z "$tools" ] || PATH="$tools:$PATH"
+    # mbx runs every Cargo command of every session against one shared cache: compilations, managed
+    # target directories (cleaned up by mbx itself) and one compile scheduler for the host. Its
+    # Cargo shim goes first on the sessions' PATH (worker.env, below); `mbx setup` writes it, and
+    # points rust-analyzer's background check at it. It edits no mise or shell config here: mise
+    # is not activated in this script, so setup keeps to the shim.
+    mbx_exe=$(mise --cd "$here/workers" which mbx 2>/dev/null || true)
+    if [ -z "$mbx_exe" ]; then miss "mbx" "hosts/workers/mise.toml pins mr-boxington; the mise install above did not install it"
+    elif [ "$check" = true ]; then
+      if env -u MISE_SHELL "$mbx_exe" setup --status >/dev/null 2>&1; then ok "mbx's Cargo shim"; else would "run mbx setup"; fi
+    elif env -u MISE_SHELL "$mbx_exe" setup </dev/null >"$log/mbx-setup.log" 2>&1 && mkdir -p "$mbx_cache"; then
+      did "mbx's Cargo shim in $mbx_data/bin, cache $mbx_cache"
+    else
+      tail_of "$log/mbx-setup.log"
+      miss "mbx setup" "the lines above are the end of $log/mbx-setup.log"
+    fi
     # mise's npm installer skips install scripts, and Claude Code's puts its native program in
     # place; without it `claude --version` fails, which Omnigent reports as a CLI too old to use.
     cc=$(mise --cd "$here/workers" where npm:@anthropic-ai/claude-code 2>/dev/null || true)
@@ -327,7 +346,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   elif cmp -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key"; then ok "Vibe's gateway key in $vibe_home"
   elif [ "$check" = true ]; then would "copy Vibe's gateway key to $vibe_home"
   else (umask 077 && mkdir -p "$vibe_home" && cp "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key") && chmod 600 "$vibe_home/key" && did "Vibe's gateway key in $vibe_home"; fi
-  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes" $nix_store)
+  config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes" --home "$HOME" $nix_store)
   # Two parts of this file are written by Omnigent, not by the fleet config; keep both. The host
   # writes its identity (host: host_id, name) on its first start: without it the next start
   # mints a new host. Signing in writes the default server (server:): without it the CLI, such
@@ -376,14 +395,22 @@ OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1'
   fi
   put "$HOME/.omnigent/worker.env" "# The environment every worker session starts with (written by hosts/setup.sh): each pinned
 # toolchain's bin directory first on PATH, not mise shims, which fail outside a pinned directory.
-PATH=$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
+PATH=$mbx_data/bin:$bin:$tools:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin${tool_vars:+
 $tool_vars}
 OMNIFLEET_POLICY=$repo/policy
 OMNIFLEET_INVENTORY=$inventory
 OMNIFLEET_SECRETS_DIR=$secrets
 CARGO_BUILD_JOBS=$cargo_jobs
 CARGO_PROFILE_DEV_DEBUG=line-tables-only
-CARGO_PROFILE_TEST_DEBUG=line-tables-only$nix_ld$opencode_skip" "the session environment"
+CARGO_PROFILE_TEST_DEBUG=line-tables-only
+# mbx (hosts/workers/mise.toml): one cache every session reads and writes, which the host config
+# grants every sandbox; test binaries wait for the same compile scheduler as the compilers;
+# crates that read CARGO_MANIFEST_DIR still let their dependents share across checkouts; and
+# everything mbx keeps (compilations, managed targets, incremental state) stays within one budget.
+MBX_CACHE_DIR=$mbx_cache
+MBX_SCHEDULER_TESTS=1
+MBX_SHARE_WORKSPACE_ROOT=1
+MBX_GC_MAX_TOTAL_SIZE=$MBX_BUDGET$nix_ld$opencode_skip" "the session environment"
 
   section "  4d sign-ins"
   for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
