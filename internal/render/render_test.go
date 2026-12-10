@@ -309,7 +309,7 @@ func TestAWorkerHomeSharesTheRustBuildStateWithEverySandbox(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE"} {
+	for _, name := range []string{"MBX_CACHE_DIR", "MBX_SCHEDULER_MEMORY", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE"} {
 		if !slices.Contains(EnvPassthrough(), name) {
 			t.Errorf("sandboxes do not get %s", name)
 		}

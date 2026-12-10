@@ -44,6 +44,7 @@ os_env:
             - CARGO_PROFILE_DEV_DEBUG
             - CARGO_PROFILE_TEST_DEBUG
             - MBX_CACHE_DIR
+            - MBX_SCHEDULER_MEMORY
             - MBX_SCHEDULER_TESTS
             - MBX_SHARE_WORKSPACE_ROOT
             - MBX_GC_MAX_TOTAL_SIZE

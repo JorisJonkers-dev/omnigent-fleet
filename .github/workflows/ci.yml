@@ -27,7 +27,7 @@ jobs:
       # Every failure is reported, not only the first.
       fail-fast: false
       matrix:
-        task: [lint, gen:check, test, test:integration, policy, patches, build, secrets]
+        task: [lint, gen:check, test, test:shell, test:integration, policy, patches, build, secrets]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

@@ -239,11 +239,13 @@ func AllowHidden() []string {
 // passing them changes nothing. The Cargo variables are the host's build limits for Rust
 // (hosts/setup.sh writes them into worker.env): jobs per session and line-tables-only debug info.
 // The MBX variables point mbx at the cache every sandbox shares (HostOptions.Home) and set its
-// scheduler and collection budget. None of these holds a credential.
+// scheduler and collection budget; the scheduler's memory budget (MBX_SCHEDULER_MEMORY) follows
+// the builds cgroup, sized by the host wrapper from its ceiling. None of these holds a credential.
 func EnvPassthrough() []string {
 	return []string{
 		"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
-		"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE",
+		"MBX_CACHE_DIR", "MBX_SCHEDULER_MEMORY", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT",
+		"MBX_GC_MAX_TOTAL_SIZE",
 	}
 }
 

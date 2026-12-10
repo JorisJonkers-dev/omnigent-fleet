@@ -9,11 +9,13 @@
 # - The package proxy settings (omnigent-fleet-proxy-env, beside this script), from the proxy key
 #   in the worker account. Read at start, never written into the service definition. Without the
 #   key, workers start without the proxy settings and a *-implement session cannot install.
+# - The compile scheduler's memory budget (mbx-memory, beside this script): 85% of the builds
+#   cgroup's ceiling, so mbx stops admitting compiles where the kernel would throttle them.
 #
 # Omnigent hands a session only an allowlist of the service's environment, so every other name
 # set here is listed in OMNIGENT_RUNNER_ENV_PASSTHROUGH.
 #
-# hosts/setup.sh copies this file and proxy-env.sh to ~/.local/bin. The gateway key is
+# hosts/setup.sh copies this file, proxy-env.sh and mbx-memory.sh to ~/.local/bin. The gateway key is
 # not read here: Omnigent's gateway provider reads the worker account's secret file itself.
 set -eu
 
@@ -61,6 +63,19 @@ fi
 if [ -n "${OMNIFLEET_BUILD_MEMORY_HIGH:-}${OMNIFLEET_BUILD_MEMORY_MAX:-}" ] && command -v omnifleet >/dev/null 2>&1; then
   (until omnifleet build-cgroup; do sleep 5; done) &
 fi
+
+# mbx's scheduler otherwise budgets 85% of the physical RAM it sees, which on these hosts is wider
+# than the builds cgroup: the kernel then throttles compilers mbx has already admitted. When the
+# cgroup has a memory ceiling, size the budget from it instead (hosts/mbx-memory.sh does the
+# arithmetic): 85% of OMNIFLEET_BUILD_MEMORY_HIGH, in whole MiB, unless the service already set one.
+if [ -n "${OMNIFLEET_BUILD_MEMORY_HIGH:-}" ] && [ -z "${MBX_SCHEDULER_MEMORY:-}" ] && [ -f "$here/mbx-memory" ]; then
+  # shellcheck source=hosts/mbx-memory.sh
+  . "$here/mbx-memory"
+  if budget=$(mbx_scheduler_memory "$OMNIFLEET_BUILD_MEMORY_HIGH"); then
+    export MBX_SCHEDULER_MEMORY="$budget"
+  fi
+fi
+[ -z "${MBX_SCHEDULER_MEMORY:-}" ] || pass MBX_SCHEDULER_MEMORY
 
 if proxy_env; then
   # Bundler's mirror setting has a name the shell cannot export; env passes it.
