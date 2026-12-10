@@ -92,7 +92,9 @@ uses sudo for the steps that need it.
    its changed files on top. A clone or worktree the worker has already is left alone.
 6. **service:** the host service as the worker, at boot, with nobody logged in: a launchd daemon
    on macOS (`/Library/LaunchDaemons/dev.jorisjonkers.omnigent-worker.plist`), the
-   `omnigent-host` unit on NixOS.
+   `omnigent-host` unit on NixOS. On macOS a second daemon,
+   `dev.jorisjonkers.omnigent-disk-sweep`, runs the disk sweep (section 11) as the worker every
+   Sunday at 04:00, logging to `~/.omnigent/logs/host/disk-sweep.log` beside the service's log.
 7. **host id:** recorded in the inventory once the server lists the host online, committed and
    pushed.
 
@@ -209,3 +211,34 @@ Project back to an earlier release with the estate rollback procedure.
 | An OpenCode session refuses to start | `~/.omnigent/worker.env` lacks `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1` for an OpenCode above 2.0.x, or OpenCode is 3.x |
 | `drift` lists a bundle | Register it again (section 3) |
 | Sign-in loops | The redirect URI in auth-api must be exactly `https://omnigent.jorisjonkers.dev/auth/callback` |
+
+## 11. Sweep a host's disk
+
+A host that builds all day fills its disk with Cargo build output and with worktrees nobody comes
+back to. `scripts/disk-sweep.sh` is the one command that reclaims it, and it is the only place
+that throws build output away:
+
+```sh
+sh scripts/disk-sweep.sh --dry-run          # what it would do, under ~/Projects
+sh scripts/disk-sweep.sh --dry-run --idle-days 7 "$HOME/Projects"
+sh scripts/disk-sweep.sh                    # do it
+```
+
+It prints ROOT's free space, then:
+
+1. **Cargo build output:** `cargo clean-all --keep-days 7 -y ROOT` deletes the build output in the
+   projects under ROOT that no build has touched for a week. A dry run passes cargo-clean-all's
+   own `--dry-run`; if the tool is not installed the sweep says so and carries on with step 2.
+2. **Worktrees:** it reports every worktree under `ROOT/<owner>/worktrees/<repository>/<branch>`
+   whose newest commit is older than `--idle-days` (default 14) and that has no file changed
+   since, outside `.git`, `target` and `node_modules`, with its branch, whether it has uncommitted
+   changes, and whether its branch has commits on no remote. It never deletes a worktree: a worktree can hold the only copy of work, and a report the owner
+   reads is what removes it. To remove one, after checking the report:
+   `git -C <clone> worktree remove <path>`, and `git branch -D <branch>` when the report says
+   nothing is unshared and nothing is uncommitted.
+
+On macOS `hosts/setup.sh` installs the sweep as the daemon above, weekly at 04:00, so a host
+sweeps itself and a run that changes nothing else restarts the service and reinstalls the job.
+Run `hosts/setup.sh` again after pulling to pick up a changed sweep, and read
+`~/.omnigent/logs/host/disk-sweep.log` for what it last did. On NixOS the unit is declared in
+nix-config, not here.
