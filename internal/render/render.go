@@ -238,9 +238,13 @@ func AllowHidden() []string {
 // original loader"). The host wrapper sets both to store paths; elsewhere they are unset and
 // passing them changes nothing. The Cargo variables are the host's build limits for Rust
 // (hosts/setup.sh writes them into worker.env): jobs per session and line-tables-only debug info.
-// None of these holds a credential.
+// The MBX variables point mbx at the cache every sandbox shares (HostOptions.Home) and set its
+// scheduler and collection budget. None of these holds a credential.
 func EnvPassthrough() []string {
-	return []string{"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG"}
+	return []string{
+		"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+		"MBX_CACHE_DIR", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE",
+	}
 }
 
 func sandboxSpec(pr policy.Profile) map[string]any {
@@ -353,6 +357,12 @@ type HostOptions struct {
 	// (/lib64/ld-linux-x86-64.so.2) and libraries live in the store; without it a sandboxed
 	// helper fails to start ("execvp ...: No such file or directory").
 	NixStore bool
+	// Home, set on a worker account, is that account's home directory. Every sandbox then shares
+	// the account's Rust build state: it reads the rustup toolchains (otherwise each session's
+	// rustup installs the pinned toolchain again into its private, in-memory home) and mbx's Cargo
+	// shim, and writes mbx's cache (MBXCacheDir), where mbx keeps the compilations, the managed
+	// target directories and the machine-wide compile scheduler every session shares.
+	Home string
 	// GatewayIDs are the model ids the gateway lists, prefix and all. Pi may be started on every
 	// one under a Pi route's prefix, besides the models the route declares. Nil when the render
 	// had no key to ask with.
@@ -447,7 +457,31 @@ func readPaths(h policy.Host, o HostOptions) []string {
 	if o.NixStore {
 		paths = append(paths, "/nix/store")
 	}
+	if o.Home != "" {
+		paths = append(paths, path.Join(o.Home, ".rustup"), MBXShimDir(h, o.Home))
+	}
 	return paths
+}
+
+// writePaths are the directories outside its workspace every sandbox may write: mbx's cache.
+func writePaths(o HostOptions) []string {
+	if o.Home == "" {
+		return nil
+	}
+	return []string{MBXCacheDir(o.Home)}
+}
+
+// MBXCacheDir is mbx's cache directory for the account at home. hosts/setup.sh sets it as
+// MBX_CACHE_DIR on every OS, so the grant and mbx agree without the platform default.
+func MBXCacheDir(home string) string { return path.Join(home, ".cache", "mbx") }
+
+// MBXShimDir is the directory `mbx setup` puts its Cargo shim in: mbx's data directory, which
+// differs per OS. The grant is the directory holding bin/, which also holds the shim's target.
+func MBXShimDir(h policy.Host, home string) string {
+	if h.OS == "darwin" {
+		return path.Join(home, "Library", "Application Support", "mbx")
+	}
+	return path.Join(home, ".local", "share", "mbx")
 }
 
 // UVRoot is uv's data directory beside mise's: uv keeps the Python interpreters there that the
@@ -459,7 +493,7 @@ func UVRoot(toolsRoot string) string {
 }
 
 // runnerGrantsComment explains the sandbox_grants block above it.
-const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons and write only their workspace: the sandbox grants every worker these paths.\n"
+const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons, and share mbx's Rust build cache: the sandbox grants every worker these paths besides its workspace.\n"
 
 // HostConfig renders the connected host's ~/.omnigent/config.yaml. Every host runs every profile:
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
@@ -491,11 +525,11 @@ func HostConfig(p policy.Policy, h policy.Host, o HostOptions) []byte {
 	grants := ""
 	// Validation requires it on a connected host; a host without it gets no grants.
 	if h.ToolsRoot != "" {
-		doc["runner"] = map[string]any{
-			"sandbox_grants": map[string]any{
-				"read_paths": readPaths(h, o),
-			},
+		grantsDoc := map[string]any{"read_paths": readPaths(h, o)}
+		if w := writePaths(o); len(w) > 0 {
+			grantsDoc["write_paths"] = w
 		}
+		doc["runner"] = map[string]any{"sandbox_grants": grantsDoc}
 		grants = runnerGrantsComment
 	}
 	body, _ := yaml.Marshal(doc) // maps of strings and lists always marshal

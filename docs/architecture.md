@@ -147,11 +147,10 @@ and every sandboxed shell command fails. nix-config's `omnigentWorker` module
 restarts the host service when a rebuild changes nix-ld or the system path, so the paths follow the
 system without a setup run, and a garbage collection never removes a store path the running service
 names. The system path changes with most rebuilds, so a rebuild usually ends the turns that are
-running on the desktop. There is no shared writable
-cache, because a cache one worker writes is code another worker runs: Cargo and Gradle read
-configuration and binaries from their homes. The cost is slower first builds. For Rust,
-[build-cache.md](build-cache.md) designs a cache that a trusted warmer writes and workers only read
-(#65); it is not built yet.
+running on the desktop. Cargo's and Gradle's homes are not shared: they hold configuration and
+binaries a build runs. Rust compilations are: every session, the sandboxed workers included,
+builds through mbx against one writable cache, which also manages target directories and
+schedules the host's compilers ([build-cache.md](build-cache.md)).
 
 Omnigent hides every entry whose name starts with a dot, in the workspace and under each read
 grant. The worker bundles keep three names readable (`cwd_allow_hidden`): `.venv`, Omnigent's own

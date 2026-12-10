@@ -1,77 +1,56 @@
-# A read-only Rust build cache
+# The shared Rust build cache (mbx)
 
-Status: design, chosen in #65 and not yet built. Every worker session starts in a fresh worktree
-with its own `target/` and compiles the whole dependency graph from scratch. That is most of a
-session's build time and most of its memory burst. This design shares compiled dependencies between
-sessions without breaking the rule in `architecture.md` that no worker writes a cache another
-worker runs.
+Every worker session builds in its own worktree. Without a shared cache each one compiles the whole
+dependency graph again, keeps its own `target/` for as long as the worktree lives, and starts as
+many compilers as `CARGO_BUILD_JOBS` allows, whatever the other sessions are doing. mbx
+([mr-boxington](https://mr-boxington.jdx.dev)) addresses all three for every session on a host, the
+sandboxed workers included:
 
-## The design
+- **Shared compilations.** mbx wraps rustc and keeps a content-addressed store of compiler
+  outputs. A second worktree of the same repository restores the dependencies the first one built
+  instead of compiling them.
+- **Managed target directories.** A checkout's `target` becomes a link into mbx's cache. mbx
+  removes the target of a deleted checkout, and collects targets and stored compilations down to
+  one budget (`MBX_GC_MAX_TOTAL_SIZE`, `hosts/versions.env`).
+- **One compile scheduler per host.** Every Cargo command on the host draws compilers, and with
+  `MBX_SCHEDULER_TESTS=1` test binaries, from one CPU and memory pool kept in the cache.
 
-A trusted warmer writes an sccache disk cache. Worker sessions read it and never write it.
+This replaces the read-only sccache warmer that #65 first chose. The fleet accepts that every
+session writes the shared cache: what a session builds becomes a compilation another session may
+restore.
 
-- **The warmer** is a systemd timer on each host. It runs as a dedicated account (`fleet-cache`)
-  that holds no secrets and can write only the cache directory. For each public Rust repository
-  the fleet works on, it fetches `main` and runs `cargo test --workspace --no-run --locked` with
-  `RUSTC_WRAPPER=sccache` and the same Cargo settings worker sessions get (`worker.env`). It builds
-  only reviewed code at a locked dependency set that has passed the 7-day publish hold and
-  `cargo deny`.
-- **Sessions** get `RUSTC_WRAPPER=sccache` with `SCCACHE_DIR` pointing at the cache and
-  `SCCACHE_LOCAL_RW_MODE=READ_ONLY`. The worker account has read-only file permissions on the
-  cache, and the sandbox grants it as a read path. A worker cannot add or replace an entry:
-  sccache is told not to, and the file system refuses it if sccache tries.
-- **Keys must match.** sccache keys on the compiler, its arguments, the environment variables a
-  crate reads, and the source paths. The warmer therefore runs the pinned toolchain and exactly the
-  `CARGO_*` settings of `worker.env`, from the same `setup.sh`. `SCCACHE_BASEDIRS` set to the
-  checkout root (warmer) or worktree root (session) strips the differing paths from the keys.
-- **Incremental crates are not cached.** Registry dependencies are not built incrementally, so
-  they are cached; workspace crates stay incremental, so they are rebuilt in the session as they
-  are today. `SCCACHE_ALLOW_INCREMENTAL=1` keeps sccache from refusing a build where
-  `CARGO_INCREMENTAL=1` is set. Crates that link (`bin`, `cdylib`, `dylib`, `proc-macro`) are
-  never cached, so proc macros still compile in every session.
+## How a session gets it
 
-## Why this keeps the trust rule
+- `hosts/workers/mise.toml` pins `mr-boxington`. `hosts/setup.sh` runs `mbx setup`, which installs
+  mbx's Cargo shim in mbx's data directory (`~/.local/share/mbx/bin` on Linux,
+  `~/Library/Application Support/mbx/bin` on macOS) and points rust-analyzer's background check at
+  it. The shim's directory comes first on the sessions' `PATH` in `worker.env`, so a plain `cargo`
+  runs through mbx. The sessions do not run mise's activation, so mise's own `mr_boxington` option
+  would not reach them.
+- `worker.env` sets `MBX_CACHE_DIR=~/.cache/mbx` on every OS, `MBX_SCHEDULER_TESTS=1`,
+  `MBX_SHARE_WORKSPACE_ROOT=1` (crates that read `CARGO_MANIFEST_DIR` stay tied to their checkout,
+  but their dependents share again) and the budget. The worker bundles pass these variables into
+  the sandbox.
+- A sandbox sees none of the account's home. `omnifleet host-config --home` grants every sandbox
+  write access to `~/.cache/mbx`, and read access to mbx's data directory (the shim) and to
+  `~/.rustup`. Without that read grant each sandboxed session's rustup installed the pinned
+  toolchain again into its private home.
+- mbx refuses to build with a cache it cannot write (`Permission denied`), so a sandbox without
+  the grant fails its Rust builds rather than building without the cache.
 
-The rule exists because a cache one worker writes is code another worker runs. Here no worker
-writes. The warmer compiles the same reviewed `main` and the same locked dependencies every worker
-would compile anyway, so a compromised dependency reaches workers whether the cache exists or not.
-The warmer runs that dependency's build scripts as `fleet-cache`, which holds nothing to steal and
-can write nothing but the cache.
+## Checking it
 
-What is relaxed: a worker now runs objects it did not compile. They come from one account
-rather than many, and that account sees no worker input.
+- In a session: `command -v cargo` names the shim, and a build ends with an `mbx[cache]:` line.
+- `mbx explain --last` lists every miss of the last build with its cause.
+- `mbx cache stats` and `mbx gc --dry-run` show what the cache holds and what collection would
+  remove.
 
-## Limits
+## Interactions
 
-- **Public repositories only.** Every worker can read the cache, so it must hold nothing a worker
-  of a lower access class may not see. Private repositories would need a cache per access class;
-  that is out of scope until there is a reason.
-- **Debug info names the warmer's checkout.** Backtraces in cached crates show the warmer's paths,
-  not the worktree's. They still point at the right file and line.
-- **`env!` paths.** With `SCCACHE_BASEDIRS`, a crate that reads `CARGO_MANIFEST_DIR` through
-  `env!` can get the warmer's path. `SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH`
-  hashes those values verbatim, so those crates are cached per checkout and never get a wrong path.
-- **Disk.** One cache per host, capped with `SCCACHE_CACHE_SIZE`. The warmer is its only writer,
-  so it is also the only one that evicts.
-
-## To settle while building it
-
-- **One sccache server per session.** The server, not the client, runs `rustc`, so a server
-  started in one session's sandbox cannot read another session's worktree. Each session needs its
-  own server (its own port or socket, set in the session's environment), and a session must not
-  find another session's server. Check the options of the pinned sccache version.
-- **An unreachable server.** A session's build must fall back to plain `rustc` rather than fail.
-- **Measure before rolling out.** The issue's acceptance test: a second session's cold
-  `cargo test --no-run` on the same repository, with and without the cache, using
-  `scripts/rust-measure.sh`.
-
-## Rejected
-
-- **A shared read-write cache** (sccache without the read-only mode, or one shared
-  `CARGO_TARGET_DIR`). Any worker could poison what the others run. A shared target directory also
-  serializes builds on Cargo's lock.
-- **A seeded `target/`** copied or reflinked from a warm build. Cargo's fingerprints include
-  absolute paths, so whether it is reused across worktrees is unproven. It also saves nothing over
-  the cache for linked crates.
-- **Crane / the Nix store.** Read-only and content-addressed by construction, but it needs a Nix
-  expression per repository. Worth revisiting for the hottest repository if the cache falls short.
+- The weekly disk sweep (`scripts/disk-sweep.sh`) still runs cargo-clean-all over `~/Projects`.
+  It skips a `target` that is a link, so it removes only the ordinary `target/` folders mbx has not
+  adopted yet; mbx adopts a checkout's `target/` on its first build there.
+- The builds cgroup (`architecture.md`, Memory) still caps what all builds use together. mbx's
+  scheduler decides how many compilers start; the cgroup is the backstop.
+- CI is unchanged: the reusable Rust workflow in github-workflows keeps `Swatinem/rust-cache`.
+  `jdx/mr-boxington-action` can replace it later.
