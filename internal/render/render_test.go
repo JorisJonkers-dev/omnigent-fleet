@@ -316,6 +316,14 @@ func TestAWorkerHomeSharesTheRustBuildStateWithEverySandbox(t *testing.T) {
 	}
 }
 
+func TestSandboxesGetTheCABundleVariables(t *testing.T) {
+	for _, name := range []string{"SSL_CERT_FILE", "NIX_SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CARGO_HTTP_CAINFO", "REQUESTS_CA_BUNDLE"} {
+		if !slices.Contains(EnvPassthrough(), name) {
+			t.Errorf("sandboxes do not get %s", name)
+		}
+	}
+}
+
 func TestAHostConfigGrantsUVsPythonsBesideTheToolchains(t *testing.T) {
 	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "laptop", Name: "m", ToolsRoot: "/Users/w/.local/share/mise"}, HostOptions{Launchers: "/l"}))
 	if !strings.Contains(cfg, "- /Users/w/.local/share/mise\n            - /Users/w/.local/share/uv\n") {
