@@ -167,13 +167,12 @@ other dot-named entry stays hidden, credentials included (`.env`, `.netrc`, `.np
 Pi reaches the gateway with the host's one credential, `LITELLM_OMNIGENT_KEY`, which holds only the
 public-only `free` access group: a Pi worker reaches no billed model, whatever its prompt says, and
 the coordinator never sends it private work. Omnigent gives a harness one provider per host, so Pi
-cannot hold a second, private key. OpenCode's free rungs use `LITELLM_OMNIGENT_FREE_KEY`, also public-only. The package proxy key reaches workers as an environment
-value, read from agent-kit's package token file by `omnigent-fleet-host` at each service start and never written
-into the service definition; it grants reads of public packages only.
+cannot hold a second, private key. OpenCode's free rungs use `LITELLM_OMNIGENT_FREE_KEY`, also public-only. Workers install packages
+from the public registries; each repository's own package manager config holds its 7-day release age.
 
 Omnigent hands a session only an allowlist of the service's environment (`PATH`, `HOME` and a few
 more). `omnigent-fleet-host` lists every other variable it sets (the toolchain variables and
-`OMNIFLEET_*` from `worker.env`, and the package proxy settings) in
+`OMNIFLEET_*` from `worker.env`) in
 `OMNIGENT_RUNNER_ENV_PASSTHROUGH`, Omnigent's own setting for that. Without it a session sees none
 of them.
 
