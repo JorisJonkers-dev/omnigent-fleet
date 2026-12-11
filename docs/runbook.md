@@ -25,20 +25,25 @@ setting that limits where a session may start. Each host runs Omnigent as a sepa
 account, `omnigent`: a standard user with no administrator rights and its own home, clones,
 clients, keys and sign-ins.
 
-One command sets a host up, run as yourself after agent-kit setup (which mints the worker's
-gateway keys). On NixOS, deploy nix-config's
+One command sets a host up, run as yourself in a terminal: it clones this repository and the
+private one into `~/Projects/JorisJonkers-dev`, fast-forwarding the ones that are already there,
+and then runs `hosts/setup.sh`, whose step 0 runs agent-kit setup as you, which mints the
+worker's gateway keys (`--no-agent-kit` skips it). On NixOS, deploy nix-config's
 `services.omnigentWorker` first: it declares the account and the `omnigent-host` unit.
 
 ```sh
-inv=~/Projects/JorisJonkers-dev/omnigent-fleet-private/inventory.yaml
-sh hosts/setup.sh --role laptop --inventory "$inv" --check     # what it would do
-sh hosts/setup.sh --role laptop --inventory "$inv" --migrate   # do it, and move your history
+curl -fsSL https://raw.githubusercontent.com/JorisJonkers-dev/omnigent-fleet/main/hosts/bootstrap.sh | sh -s -- --role laptop   # on a Mac
+curl -fsSL https://raw.githubusercontent.com/JorisJonkers-dev/omnigent-fleet/main/hosts/bootstrap.sh | sh -s -- --role desktop   # on the NixOS desktop
 ```
 
-Each step prints ✓ (right already), + (changed), ~ (would change, with `--check`) or ✗ with the
-fix. A run changes only what is missing or stale, so run it again after a fix or a pull. It
-uses sudo for the steps that need it.
+The setup's own flags (`--check`, `--migrate`) can be appended to the one-liner. Each step prints
+✓ (right already), + (changed), ~ (would change, with `--check`) or ✗ with the fix. A run changes
+only what is missing or stale, so run the one-liner again after a fix. It uses sudo for the steps
+that need it.
 
+0. **agent kit:** agent-kit's workstation setup, run as you: it mints the four gateway keys in
+   your secret store, which step 3 copies into the worker's. A step of agent-kit's own that fails
+   does not stop the setup; its "Still to do" list says what to redo. `--no-agent-kit` skips it.
 1. **account:** your home is closed to other accounts; the worker account exists (macOS: created
    here, hidden, with a random password nobody keeps) and is no administrator.
 2. **clone:** the fleet's public clone in the worker's `~/Projects/JorisJonkers-dev/omnigent-fleet`,
@@ -171,7 +176,11 @@ by hand. After merge, register the changed bundles again (section 3) and run `dr
   image, and the agent clients in `hosts/workers/mise.toml` (Claude Code, Codex, Pi, Vibe), in
   one "agent clients" group as soon as they are published: no 7-day hold, at any hour, merged
   once CI passes (`renovate.json`). They install from public npm and pypi.org, not the package
-  proxy. After a merge, run `hosts/setup.sh` again on each host.
+  proxy. After a merge, update each host with the bootstrap one-liner (section 2):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/JorisJonkers-dev/omnigent-fleet/main/hosts/bootstrap.sh | sh -s -- --role laptop   # --role desktop on the NixOS desktop
+```
 
 ## 7. Rotate a credential
 

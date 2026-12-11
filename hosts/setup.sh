@@ -4,9 +4,10 @@
 # the owner's home holds SSH keys, tokens and employer credentials. The fleet runs as a separate
 # worker account, `omnigent`, with its own home, clones, clients, keys and sign-ins.
 #
-#   sh hosts/setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate]
+#   sh hosts/setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate] [--no-agent-kit]
 #
 #   --check     report each step's state and change nothing
+#   --no-agent-kit  skip step 0, agent-kit's workstation setup (the four gateway keys step 3 copies)
 #   --migrate   also copy your Claude, Codex, OpenCode, Pi and Vibe history into the worker
 #               account: every agent home not signed in with an @nedap.com address (the
 #               employer's), with paths rewritten to the worker's home and no credentials
@@ -14,6 +15,9 @@
 #               that hold work, without build output. With --check it shows what it would copy.
 #
 # Steps (each checks first and changes only what is missing or stale):
+#   0 agent kit  agent-kit's workstation setup, run as you (the four gateway keys step 3 copies);
+#                its failures do not stop the setup and do not count as missing. --no-agent-kit
+#                skips it
 #   1 account    your home is closed to other accounts; the worker account exists and is no
 #                administrator (macOS: created here; NixOS: nix-config's omnigent module)
 #   2 clone      the fleet's public clone in the worker's ~/Projects, at --ref, and the inventory
@@ -41,7 +45,7 @@ token_permissions=${FLEET_TOKEN_PERMISSIONS:-contents=write&pull_requests=write&
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
-role='' inventory='' ref=main check=false migrate=false phase=owner
+role='' inventory='' ref=main check=false migrate=false no_agent_kit=false phase=owner
 while [ $# -gt 0 ]; do
   case $1 in
     --role) role=$2; shift 2 ;;
@@ -49,12 +53,13 @@ while [ $# -gt 0 ]; do
     --ref) ref=$2; shift 2 ;;
     --check) check=true; shift ;;
     --migrate) migrate=true; shift ;;
+    --no-agent-kit) no_agent_kit=true; shift ;;
     --worker) phase=worker; shift ;;
     -h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "setup.sh: unknown argument $1 (see --help)" >&2; exit 2 ;;
   esac
 done
-[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate]" >&2; exit 2; }
+[ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate] [--no-agent-kit]" >&2; exit 2; }
 case $inventory in /*) ;; *) inventory="$PWD/$inventory" ;; esac
 [ -f "$inventory" ] || { echo "setup.sh: no inventory at $inventory" >&2; exit 2; }
 server=$(sed -n 's/^server:[[:space:]]*//p' "$inventory" | head -n1)
@@ -482,6 +487,34 @@ ask() {
   [ -n "$value" ] || fail "nothing pasted for $1"
   printf '%s' "$value"
 }
+
+section "0/7 agent kit"
+# agent-kit's workstation setup, run as the owner: it mints the four gateway keys in your secret
+# store, which step 3 copies into the worker's. It reports its own steps and exits non-zero when
+# one fails; that must not stop this setup (the keys land on the next run) and must not count
+# toward missing, which gates the service start. --check is passed through: with --check it
+# reports and changes nothing. --no-agent-kit skips the step.
+if [ "$no_agent_kit" = true ]; then
+  note "agent-kit setup skipped (--no-agent-kit)"
+elif ! command -v curl >/dev/null 2>&1 || ! command -v bash >/dev/null 2>&1; then
+  note "agent-kit setup skipped: no curl or bash on PATH; run agent-kit's setup-workstation.sh yourself"
+else
+  kit_url=https://github.com/JorisJonkers-dev/agent-kit/releases/latest/download/setup-workstation.sh
+  kit=$(mktemp)
+  if curl -fsSL "$kit_url" -o "$kit" && [ -s "$kit" ]; then
+    kit_args=''
+    [ "$check" = true ] && kit_args=--check
+    # shellcheck disable=SC2086 # empty, or the one word --check
+    if bash "$kit" $kit_args; then
+      ok "agent-kit setup${kit_args:+ ($kit_args)}"
+    else
+      note "agent-kit setup reported failures; read its 'Still to do' list above and run this again once they are fixed"
+    fi
+  else
+    note "agent-kit's setup-workstation.sh could not be fetched; run it yourself: curl -fsSL $kit_url | bash"
+  fi
+  rm -f "$kit"
+fi
 
 section "1/7 account"
 case $os in Darwin) mode=$(stat -f %Lp "$HOME") ;; *) mode=$(stat -c %a "$HOME") ;; esac
