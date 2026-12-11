@@ -17,7 +17,7 @@ machine.
 | `policy/inventory.example.yaml` | The shape of the private inventory |
 | `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile; the supervisor's carries every worker as a sub-agent. Do not edit; run `task render` |
 | `cmd/omnifleet` | The CLI: validate, render, host-config, harness-config, hosts, drift, models, resolve |
-| `hosts/` | Connected-host setup: `setup.sh` (one command, run as the owner), the worker account's launchers and the pinned client versions |
+| `hosts/` | Connected-host setup: `bootstrap.sh` (the one command, from a new host) and `setup.sh` (its steps), the worker account's launchers and the pinned client versions |
 | `deploy/` | The deploy-kit Project Intent for the server |
 | `Dockerfile` | The pinned upstream server image, run as an unprivileged user |
 | `docs/` | Architecture, routes, runbook, verification, inventory, staged cross-repo changes |
@@ -37,6 +37,10 @@ go run ./cmd/omnifleet hosts --inventory $inv
 go run ./cmd/omnifleet resolve --role implement --visibility private
 go run ./cmd/omnifleet drift --inventory $inv
 sh hosts/setup.sh --role laptop --inventory $inv --check
+
+# Set a host up, or update one (as the owner, on the host; --role laptop on a
+# Mac, --role desktop on the NixOS desktop):
+curl -fsSL https://raw.githubusercontent.com/JorisJonkers-dev/omnigent-fleet/main/hosts/bootstrap.sh | sh -s -- --role laptop
 ```
 
 Delegation runs inside Omnigent: the `fleet-supervisor` agent starts its workers with Omnigent's
