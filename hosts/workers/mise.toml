@@ -17,6 +17,12 @@ rust-analyzer = "2026-11-30"
 # mbx: shared Rust compilations, managed target directories and one compile scheduler for every
 # session; hosts/setup.sh puts its Cargo shim first on the sessions' PATH.
 mr-boxington = "2.0.1"
+# zword, a decompiler for agents (docs/zword.md): zword and zword-mcp from the release archive. mise
+# checks it against the digest GitHub reports and the release's artifact attestation. A very young
+# project (first releases 2026-12-09/10); v0.2.1 is tag v0.2.1 at commit
+# f1623bdaf8a377e0be57e0c1f29943b287d13d5f, which hosts/setup.sh checks against ZWORD_COMMIT in
+# hosts/versions.env. Never "latest"; a bump changes both, to a release at least 7 days old.
+"github:sai2fast/zword" = "0.2.1"
 # scripts/disk-sweep.sh prunes stale Cargo build output with it.
 "cargo:cargo-clean-all" = "0.6.6"
 "npm:pyright" = "1.1.414"

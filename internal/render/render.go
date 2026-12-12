@@ -364,7 +364,9 @@ type HostOptions struct {
 	// the account's Rust build state: it reads the rustup toolchains (otherwise each session's
 	// rustup installs the pinned toolchain again into its private, in-memory home) and mbx's Cargo
 	// shim, and writes mbx's cache (MBXCacheDir), where mbx keeps the compilations, the managed
-	// target directories and the machine-wide compile scheduler every session shares.
+	// target directories and the machine-wide compile scheduler every session shares. It also
+	// shares zword's store (ZwordStoreDir, written) and import root (ZwordImportRoot, read), so a
+	// worker can analyse the binaries the owner put there (docs/zword.md).
 	Home string
 	// GatewayIDs are the model ids the gateway lists, prefix and all. Pi may be started on every
 	// one under a Pi route's prefix, besides the models the route declares. Nil when the render
@@ -453,26 +455,35 @@ func (c *hostConfig) authCommand() string {
 	return "agent-kit-secret get " + c.p.Routes.GatewayCredential
 }
 
-// readPaths are the paths every sandbox on the host reads: the toolchains, uv's Pythons and, on
-// NixOS, the store.
+// readPaths are the paths every sandbox on the host reads: the toolchains, uv's Pythons, on
+// NixOS the store, and on a worker account its Rust build state and zword's import root.
 func readPaths(h policy.Host, o HostOptions) []string {
 	paths := []string{h.ToolsRoot, UVRoot(h.ToolsRoot)}
 	if o.NixStore {
 		paths = append(paths, "/nix/store")
 	}
 	if o.Home != "" {
-		paths = append(paths, path.Join(o.Home, ".rustup"), MBXShimDir(h, o.Home))
+		paths = append(paths, path.Join(o.Home, ".rustup"), MBXShimDir(h, o.Home), ZwordImportRoot(o.Home))
 	}
 	return paths
 }
 
-// writePaths are the directories outside its workspace every sandbox may write: mbx's cache.
+// writePaths are the directories outside its workspace every sandbox may write: mbx's cache and
+// zword's store, which records every import and analysis.
 func writePaths(o HostOptions) []string {
 	if o.Home == "" {
 		return nil
 	}
-	return []string{MBXCacheDir(o.Home)}
+	return []string{MBXCacheDir(o.Home), ZwordStoreDir(o.Home)}
 }
+
+// ZwordStoreDir is zword's analysis store for the account at home; hosts/setup.sh creates it with
+// mode 700.
+func ZwordStoreDir(home string) string { return path.Join(home, ".cache", "zword-store") }
+
+// ZwordImportRoot is the folder zword imports binaries from for the account at home; hosts/setup.sh
+// creates it with mode 700.
+func ZwordImportRoot(home string) string { return path.Join(home, ".local", "share", "zword-samples") }
 
 // MBXCacheDir is mbx's cache directory for the account at home. hosts/setup.sh sets it as
 // MBX_CACHE_DIR on every OS, so the grant and mbx agree without the platform default.
@@ -496,7 +507,7 @@ func UVRoot(toolsRoot string) string {
 }
 
 // runnerGrantsComment explains the sandbox_grants block above it.
-const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons, and share mbx's Rust build cache: the sandbox grants every worker these paths besides its workspace.\n"
+const runnerGrantsComment = "# Workers read the toolchains and uv's Pythons, share mbx's Rust build cache, and share zword's store and import root: the sandbox grants every worker these paths besides its workspace.\n"
 
 // HostConfig renders the connected host's ~/.omnigent/config.yaml. Every host runs every profile:
 // one gateway provider for all Pi routes, an ACP agent per Vibe account, and the Claude launcher
