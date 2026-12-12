@@ -26,11 +26,11 @@ mr-boxington = "2.0.1"
 # The agent clients below are kept at their latest release without the 7-day release age: they
 # come from public npm and pypi.org, and Renovate (renovate.json) bumps them as soon as they are
 # published.
-"npm:@earendil-works/pi-coding-agent" = "1.9.1"
+"npm:@earendil-works/pi-coding-agent" = "1.10.0"
 # The clients the worker account runs: Claude Code for the coordinator (hosts/claude
 # starts it), Codex on the owner's personal ChatGPT sign-in, and the Vibe CLI, whose vibe-acp
 # hosts/vibe-acp starts. gh for pull requests; hosts/gh picks its token per owner.
-"npm:@anthropic-ai/claude-code" = "2.1.341"
-"npm:@openai/codex" = "0.177.1"
+"npm:@anthropic-ai/claude-code" = "2.1.346"
+"npm:@openai/codex" = "0.177.3"
 "pipx:mistral-vibe" = { version = "3.2.3", uvx_args = "--default-index https://pypi.org/simple" }
 gh = "2.106.1"
