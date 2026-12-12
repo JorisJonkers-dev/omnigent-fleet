@@ -316,6 +316,18 @@ func TestAWorkerHomeSharesTheRustBuildStateWithEverySandbox(t *testing.T) {
 	}
 }
 
+func TestAWorkerHomeSharesZwordsStoreAndImportRootWithEverySandbox(t *testing.T) {
+	cfg := string(HostConfig(fixturePolicy(t), policy.Host{Role: "desktop", Name: "d", OS: "linux", ToolsRoot: "/home/w/.local/share/mise"}, HostOptions{Launchers: "/l", Home: "/home/w"}))
+	for _, want := range []string{"- /home/w/.local/share/zword-samples\n", "            - /home/w/.cache/mbx\n            - /home/w/.cache/zword-store\n"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("host config lacks %q:\n%s", want, cfg)
+		}
+	}
+	if strings.Contains(strings.SplitN(cfg, "write_paths:", 2)[1], "zword-samples") {
+		t.Errorf("the import root is writable:\n%s", cfg)
+	}
+}
+
 func TestSandboxesGetTheCABundleVariables(t *testing.T) {
 	for _, name := range []string{"SSL_CERT_FILE", "NIX_SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CARGO_HTTP_CAINFO", "REQUESTS_CA_BUNDLE"} {
 		if !slices.Contains(EnvPassthrough(), name) {

@@ -122,6 +122,9 @@ worker_phase() {
   # sandbox may write (omnifleet host-config --home).
   if [ "$os" = Darwin ]; then mbx_data="$HOME/Library/Application Support/mbx"; else mbx_data="$HOME/.local/share/mbx"; fi
   mbx_cache="$HOME/.cache/mbx"
+  # zword's store and import root (docs/zword.md), which every sandbox shares (host-config --home).
+  zword_store="$HOME/.cache/zword-store"
+  zword_samples="$HOME/.local/share/zword-samples"
   # shellcheck source=hosts/versions.env
   . "$here/versions.env"
   secrets="${XDG_CONFIG_HOME:-$HOME/.config}/omnigent-worker"
@@ -192,6 +195,23 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
       tail_of "$log/mbx-setup.log"
       miss "mbx setup" "the lines above are the end of $log/mbx-setup.log"
     fi
+    # zword (docs/zword.md): the pinned release must report the pinned commit, and its store and
+    # import root are folders only the worker opens. An existing folder is never changed.
+    zword_exe=$(mise --cd "$here/workers" which zword 2>/dev/null || true)
+    if [ -z "$zword_exe" ]; then
+      [ "$check" = true ] || miss "zword" "hosts/workers/mise.toml pins github:sai2fast/zword; the mise install above did not install it"
+    elif "$zword_exe" --version 2>/dev/null | grep -q "(commit $(printf %.12s "$ZWORD_COMMIT"),"; then
+      ok "zword $("$zword_exe" --version | head -n1)"
+    else
+      miss "zword is not built from commit $ZWORD_COMMIT ($("$zword_exe" --version 2>/dev/null | head -n1))" "the pin in hosts/workers/mise.toml and ZWORD_COMMIT in hosts/versions.env must name one release"
+    fi
+    for dir in "$zword_store" "$zword_samples"; do
+      if [ -d "$dir" ]; then
+        mode=$(stat -c %a "$dir" 2>/dev/null || stat -f %Lp "$dir")
+        if [ "$mode" = 700 ]; then ok "$dir (mode 700)"; else miss "$dir has mode $mode" "chmod 700 \"$dir\""; fi
+      elif [ "$check" = true ]; then would "create $dir (mode 700)"
+      else (umask 077 && mkdir -p "$dir") && chmod 700 "$dir" && did "$dir (mode 700)"; fi
+    done
     # mise's npm installer skips install scripts, and Claude Code's puts its native program in
     # place; without it `claude --version` fails, which Omnigent reports as a CLI too old to use.
     cc=$(mise --cd "$here/workers" where npm:@anthropic-ai/claude-code 2>/dev/null || true)
