@@ -42,6 +42,7 @@ os_env:
             - CARGO_BUILD_JOBS
             - CARGO_PROFILE_DEV_DEBUG
             - CARGO_PROFILE_TEST_DEBUG
+            - CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE
             - MBX_CACHE_DIR
             - MBX_SCHEDULER_MEMORY
             - MBX_SCHEDULER_TESTS
