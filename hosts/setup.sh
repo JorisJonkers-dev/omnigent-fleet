@@ -426,6 +426,10 @@ OMNIFLEET_SECRETS_DIR=$secrets
 CARGO_BUILD_JOBS=$cargo_jobs
 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 CARGO_PROFILE_TEST_DEBUG=line-tables-only
+# Cargo resolves no crate version published less than 7 days ago unless Cargo.lock already holds
+# it (Cargo 1.100, registry.global-min-publish-age); an environment variable, since a sandboxed
+# session's CARGO_HOME is private and reads no ~/.cargo/config.toml.
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE=\"7 days\"
 # mbx (hosts/workers/mise.toml): one cache every session reads and writes, which the host config
 # grants every sandbox; test binaries wait for the same compile scheduler as the compilers;
 # crates that read CARGO_MANIFEST_DIR still let their dependents share across checkouts; and

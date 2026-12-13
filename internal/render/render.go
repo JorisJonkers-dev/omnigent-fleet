@@ -237,7 +237,8 @@ func AllowHidden() []string {
 // /run/current-system, which no sandbox has, and every shell command fails ("Unable to open the
 // original loader"). The host wrapper sets both to store paths; elsewhere they are unset and
 // passing them changes nothing. The Cargo variables are the host's build limits for Rust
-// (hosts/setup.sh writes them into worker.env): jobs per session and line-tables-only debug info.
+// (hosts/setup.sh writes them into worker.env): jobs per session, line-tables-only debug info and
+// the 7-day minimum publish age, so no session resolves a crate version younger than a week.
 // The MBX variables point mbx at the cache every sandbox shares (HostOptions.Home) and set its
 // scheduler and collection budget; the scheduler's memory budget (MBX_SCHEDULER_MEMORY) follows
 // the builds cgroup, sized by the host wrapper from its ceiling. The CA variables name the host's CA bundle by its store path on
@@ -245,6 +246,7 @@ func AllowHidden() []string {
 func EnvPassthrough() []string {
 	return []string{
 		"NIX_LD", "NIX_LD_LIBRARY_PATH", "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+		"CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE",
 		"MBX_CACHE_DIR", "MBX_SCHEDULER_MEMORY", "MBX_SCHEDULER_TESTS", "MBX_SHARE_WORKSPACE_ROOT", "MBX_GC_MAX_TOTAL_SIZE",
 		"SSL_CERT_FILE", "NIX_SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CARGO_HTTP_CAINFO", "REQUESTS_CA_BUNDLE",
 	}

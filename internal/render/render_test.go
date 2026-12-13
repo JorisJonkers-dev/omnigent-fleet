@@ -328,6 +328,12 @@ func TestAWorkerHomeSharesZwordsStoreAndImportRootWithEverySandbox(t *testing.T)
 	}
 }
 
+func TestSandboxesKeepTheCrateReleaseAge(t *testing.T) {
+	if !slices.Contains(EnvPassthrough(), "CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE") {
+		t.Error("sandboxes do not get CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE")
+	}
+}
+
 func TestSandboxesGetTheCABundleVariables(t *testing.T) {
 	for _, name := range []string{"SSL_CERT_FILE", "NIX_SSL_CERT_FILE", "GIT_SSL_CAINFO", "CURL_CA_BUNDLE", "CARGO_HTTP_CAINFO", "REQUESTS_CA_BUNDLE"} {
 		if !slices.Contains(EnvPassthrough(), name) {
