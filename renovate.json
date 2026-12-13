@@ -31,6 +31,15 @@
       "minimumReleaseAge": null,
       "schedule": ["at any time"],
       "automerge": true
+    },
+    {
+      "description": "zword (hosts/workers/mise.toml) is a very young project: a bump waits the 7-day release age, never automerges, and moves ZWORD_COMMIT in hosts/versions.env to the commit the new tag points at, after a person reads the upstream change (docs/zword.md).",
+      "matchPackageNames": ["sai2fast/zword", "github:sai2fast/zword"],
+      "minimumReleaseAge": "7 days",
+      "automerge": false,
+      "prBodyNotes": [
+        "Before merging, set ZWORD_COMMIT in hosts/versions.env to the commit of the new tag (`git ls-remote https://github.com/sai2fast/zword 'refs/tags/<tag>^{}'`): hosts/setup.sh refuses a zword built from another commit."
+      ]
     }
   ]
 }
