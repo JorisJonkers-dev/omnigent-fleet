@@ -1,5 +1,6 @@
 github.com/JorisJonkers-dev/go-commons v0.4.0 h1:exihgz4QcSx3roc7jjleDUZHI0uVQhYwZ2BN0N8xgtg=
 github.com/JorisJonkers-dev/go-commons v0.4.0/go.mod h1:4B3vos91IKoqD9PqI2Eow0Cy7my165ycxepLBEH8tvg=
+github.com/JorisJonkers-dev/go-commons v0.4.3/go.mod h1:uWl9i2CT9NFoOKJzWJ/Rw5ioC8gGWY5Jxx/V1Y+/LUY=
 github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=
 github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
 github.com/rillig/gobco v1.3.4 h1:4weHt9u2CyTOnEJ/7z6fAcHZvJHy1pNXm8danDh3TA8=
