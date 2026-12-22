@@ -2,7 +2,7 @@
 # The Omnigent server as the estate runs it: upstream's server image with the `kubernetes` extra,
 # pinned by digest, run as an unprivileged user so deploy-kit's hardening posture admits it.
 # Renovate bumps the tag and digest together; a bump is a `fix`, so it is released.
-FROM ghcr.io/omnigent-ai/omnigent-server-kubernetes:v0.26.0@sha256:fac790c507a98a5588f19e08e233356c7af05c3c639028dda48a66cfad8a147a
+FROM ghcr.io/omnigent-ai/omnigent-server-kubernetes:v0.27.0@sha256:c95254514012d3bb17b4c74a00dc0257e6cffe39f016e0cc7f194f6c443820e7
 
 # Upstream runs as root and writes only /data (the artifact volume) and /tmp. The volume is
 # group-owned by the pod's fsGroup at mount; the directory here is for a run without a volume.
