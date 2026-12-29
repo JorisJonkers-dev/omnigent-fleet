@@ -1,6 +1,6 @@
 Give a sandboxed ACP agent (Vibe) the Omnigent tools.
 
-Omnigent 0.24.0 hands an ACP agent a `serve-mcp` stdio server in `session/new.mcpServers`, and the
+Omnigent (0.24.0 to 0.27.0) hands an ACP agent a `serve-mcp` stdio server in `session/new.mcpServers`, and the
 agent starts it inside its own OS sandbox. There it fails twice. It cannot import: several modules
 call `tempfile.gettempdir()` at import, which probes for a writable folder, and in the sandbox
 neither the runner's TMPDIR nor the folder the agent starts it in is writable. And the sandbox
@@ -15,14 +15,16 @@ socket folders before launch and grant only those two to the sandbox. hosts/setu
 after installing omnigent. The fleet carries it itself; it is not filed with Omnigent.
 
 diff --git a/omnigent/harnesses/claude_native/bridge.py b/omnigent/harnesses/claude_native/bridge.py
-index d5e9d62fc..d32e28b38 100644
+index 5070089..50e15a2 100644
 --- a/omnigent/harnesses/claude_native/bridge.py
 +++ b/omnigent/harnesses/claude_native/bridge.py
-@@ -234,7 +234,28 @@ def _pinned_temp_parent() -> Path | None:
- # trusted parent (`/tmp`) is shared; everything under
- # `_BRIDGE_ROOT_PARENT` must be owned by the current uid and not be a
+@@ -255,9 +255,29 @@ def _pinned_temp_parent() -> Path | None:
  # symlink — see :func:`_ensure_secure_dir`.
--_TRUSTED_PARENT = Path(tempfile.gettempdir())
+ # Windows ``tempfile.gettempdir()`` can return an 8.3 short path (e.g.
+ # ``ADMINI~1`` or ``RUNNER~1``) while callers pass the resolved long path.
+-_TRUSTED_PARENT = (
+-    Path(tempfile.gettempdir()).resolve() if IS_WINDOWS else Path(tempfile.gettempdir())
+-)
 +def _resolve_trusted_parent() -> Path:
 +    """Return the temp root the bridge tree hangs off, writable or not.
 +
@@ -36,19 +38,20 @@ index d5e9d62fc..d32e28b38 100644
 +    :returns: The trusted temp parent, e.g. ``/tmp``.
 +    """
 +    try:
-+        return Path(tempfile.gettempdir())
++        found = Path(tempfile.gettempdir())
 +    except FileNotFoundError:
 +        pinned = os.environ.get("TMPDIR", "")
 +        if not os.path.isabs(pinned) or not os.path.isdir(pinned):
 +            raise
-+        return Path(os.path.abspath(pinned))
++        found = Path(os.path.abspath(pinned))
++    return found.resolve() if IS_WINDOWS else found
 +
 +
 +_TRUSTED_PARENT = _resolve_trusted_parent()
  _BRIDGE_ROOT_PARENT = _TRUSTED_PARENT / f"omnigent-{stable_user_id()}"
  _BRIDGE_ROOT = _BRIDGE_ROOT_PARENT / "claude-native"
  # Markers for permission hooks parked on a verdict, keyed by SESSION id: the
-@@ -2406,7 +2427,12 @@ def update_permission_hook_auth_headers(
+@@ -2588,7 +2608,12 @@ def update_permission_hook_auth_headers(
      return True
  
  
@@ -62,7 +65,7 @@ index d5e9d62fc..d32e28b38 100644
      """
      Build the Claude Code MCP config for the Omnigent bridge server.
  
-@@ -2414,24 +2440,54 @@ def build_mcp_config(bridge_dir: Path, *, python_executable: str | None = None)
+@@ -2596,24 +2621,54 @@ def build_mcp_config(bridge_dir: Path, *, python_executable: str | None = None)
      :param python_executable: Python executable to run, e.g.
          ``"/path/to/.venv/bin/python"``. ``None`` uses
          :data:`sys.executable`.
@@ -119,7 +122,7 @@ index d5e9d62fc..d32e28b38 100644
      """
      from omnigent.runtime.harnesses.paths import HARNESS_TMP_PARENT_ENV_VAR
  
-@@ -2443,12 +2499,24 @@ def _serve_mcp_entry(
+@@ -2625,12 +2680,24 @@ def _serve_mcp_entry(
      }
      if socket_dir is not None:
          env[HARNESS_TMP_PARENT_ENV_VAR] = socket_dir
@@ -147,7 +150,7 @@ index d5e9d62fc..d32e28b38 100644
              "--bridge-dir",
              bridge_dir,
 diff --git a/omnigent/inner/_acp_omnigent_mcp.py b/omnigent/inner/_acp_omnigent_mcp.py
-index da261e59f..cbb3a36dc 100644
+index da261e5..cbb3a36 100644
 --- a/omnigent/inner/_acp_omnigent_mcp.py
 +++ b/omnigent/inner/_acp_omnigent_mcp.py
 @@ -84,9 +84,49 @@ class OmnigentAcpMcp:
@@ -241,10 +244,10 @@ index da261e59f..cbb3a36dc 100644
 +            shutil.rmtree(self._socket_dir, ignore_errors=True)
 +            self._socket_dir = None
 diff --git a/omnigent/inner/acp_executor.py b/omnigent/inner/acp_executor.py
-index be5f6f132..4bbba137c 100644
+index 5bde3e0..df18c4e 100644
 --- a/omnigent/inner/acp_executor.py
 +++ b/omnigent/inner/acp_executor.py
-@@ -653,6 +653,7 @@ class AcpExecutor(Executor):
+@@ -1169,6 +1169,7 @@ class AcpExecutor(Executor):
                  create_exec_launcher,
                  resolve_sandbox,
                  with_additional_read_roots,
@@ -252,7 +255,7 @@ index be5f6f132..4bbba137c 100644
                  with_spawn_env_allowlist,
              )
  
-@@ -662,6 +663,12 @@ class AcpExecutor(Executor):
+@@ -1178,6 +1179,12 @@ class AcpExecutor(Executor):
              resolved_bin = Path(binary)
              if resolved_bin.parent != Path(".") and resolved_bin.exists():
                  sandbox = with_additional_read_roots(sandbox, [resolved_bin.resolve().parent])
