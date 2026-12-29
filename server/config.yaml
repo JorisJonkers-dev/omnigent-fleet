@@ -1,0 +1,9 @@
+# The server's own Omnigent config, baked into the image (Dockerfile). The web UI lists the harnesses
+# the server knows. Vibe is no built-in one: it is an ACP agent each host names in its own config
+# (`omnifleet host-config`), so the server has to name it too, or the UI never offers it.
+acp:
+  agents:
+    # The name makes the id `acp:vibe`, the harness of the `vibe` route in policy/routes.yaml. The
+    # command is required and never run here: a host starts the one from its own config.
+    - name: Vibe
+      command: vibe-acp

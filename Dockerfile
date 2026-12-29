@@ -11,5 +11,10 @@ RUN groupadd --system --gid 10001 omnigent \
  && mkdir -p /data/artifacts \
  && chown -R 10001:10001 /data
 
+# What the server lists beside its built-in harnesses. The folder is read-only at run time, as the
+# server only reads it; its state is in /data and the database.
+COPY --chmod=0644 server/config.yaml /etc/omnigent/config.yaml
+ENV OMNIGENT_CONFIG_HOME=/etc/omnigent
+
 # By number, so the images lock records the uid and gid.
 USER 10001:10001

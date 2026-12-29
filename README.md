@@ -20,7 +20,7 @@ machine.
 | `cmd/omnifleet` | The CLI: validate, render, host-config, harness-config, hosts, drift, models, resolve |
 | `hosts/` | Connected-host setup: `bootstrap.sh` (the one command, from a new host) and `setup.sh` (its steps), the worker account's launchers and the pinned client versions |
 | `deploy/` | The deploy-kit Project Intent for the server |
-| `Dockerfile` | The pinned upstream server image, run as an unprivileged user |
+| `Dockerfile`, `server/` | The pinned upstream server image, run as an unprivileged user, and the server's config |
 | `docs/` | Architecture, routes, runbook, verification, inventory, staged cross-repo changes |
 
 ## Commands

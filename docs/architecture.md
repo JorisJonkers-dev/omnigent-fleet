@@ -20,7 +20,10 @@
 - **Server.** Upstream's server image, pinned by digest, run as uid 10001 on a read-only root. It
   is deployed by deploy-kit from `deploy/omnigent.project.yml`. It keeps sessions in
   `platform-postgres` and artifacts on a reconstructible volume. It runs exactly one replica,
-  because the registry of connected runners is in memory.
+  because the registry of connected runners is in memory. Its config (`server/config.yaml`) names
+  Vibe, so the web UI offers it under Harnesses: started from there it is plain Vibe in the chosen
+  folder, unconfined, with a card for each tool Vibe wants approved and without the fleet's
+  instructions.
 - **Sign-in.** OIDC against auth-api, as Grimoire does. The edge is anonymous, and the server
   enforces sign-in itself, so CLI hosts and WebSockets work without a forward-auth hop.
 - **Connected hosts.** The desktop and the laptop each run `omnigent host` as a service of a
