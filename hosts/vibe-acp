@@ -44,24 +44,31 @@ report=false
 say() { if [ "$report" = true ]; then printf '%s\n' "$1"; else printf 'vibe-acp: %s\n' "$1" >&2; fi; }
 
 account='' last=''
-while read -r name var base backend; do
-  [ -s "$here/keys/$var" ] || { say "$name: no key"; continue; }
-  key=$(tr -d '[:space:]' <"$here/keys/$var")
-  export "$var=$key"
-  last=$name
-  # Once an account is chosen, only the report asks about the rest.
-  [ -z "$account" ] || [ "$report" = true ] || continue
-  if [ "$backend" != mistral ]; then
-    say "$name: the API allowance, through the gateway"
-  else
-    percent=$(used "$base" "$key" || true)
-    if spent "$percent"; then say "$name: ${percent}% of this month's Vibe allowance used, passed over"; continue; fi
-    say "$name: ${percent:-an unknown part}${percent:+%} of this month's Vibe allowance used"
-  fi
-  account=${account:-$name}
-done <<ACCOUNTS
-$(accounts)
-ACCOUNTS
+# choose NAME VAR BASE BACKEND...: export every account's key and set account to the first one with
+# allowance left. The accounts come as arguments, four words each, and not from a here-document:
+# macOS's sh writes one to a temporary file, which a session's sandbox refuses.
+choose() {
+  while [ $# -ge 4 ]; do
+    name=$1 var=$2 base=$3 backend=$4
+    shift 4
+    [ -s "$here/keys/$var" ] || { say "$name: no key"; continue; }
+    key=$(tr -d '[:space:]' <"$here/keys/$var")
+    export "$var=$key"
+    last=$name
+    # Once an account is chosen, only the report asks about the rest.
+    [ -z "$account" ] || [ "$report" = true ] || continue
+    if [ "$backend" != mistral ]; then
+      say "$name: the API allowance, through the gateway"
+    else
+      percent=$(used "$base" "$key" || true)
+      if spent "$percent"; then say "$name: ${percent}% of this month's Vibe allowance used, passed over"; continue; fi
+      say "$name: ${percent:-an unknown part}${percent:+%} of this month's Vibe allowance used"
+    fi
+    account=${account:-$name}
+  done
+}
+# shellcheck disable=SC2046  # the words are the arguments
+choose $(accounts)
 # Every account is spent: start on the last one, whose own refusal says when it resets.
 account=${account:-$last}
 [ -n "$account" ] || { echo "vibe-acp: no key in $here/keys; run hosts/setup.sh" >&2; exit 1; }

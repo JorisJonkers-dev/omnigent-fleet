@@ -91,6 +91,9 @@ starts_on() {
 says() { if grep -qxF -- "$1" "$work/$2"; then pass "$3"; else flunk "$3"; fi; }
 
 printf 'vibe-acp\n'
+# macOS's sh writes a here-document to a temporary file, which a session's sandbox refuses. Other shells may not,
+# so the launcher's text is what is checked.
+if grep -v '^ *#' "$root/hosts/vibe-acp" | grep -q '<<'; then flunk 'the launcher has no here-document'; else pass 'the launcher has no here-document'; fi
 given s-key p-key g-key; uses s-key 12.5; uses p-key 0
 launch --flag
 starts_on study 'the first plan with allowance left is the one a session starts on'
