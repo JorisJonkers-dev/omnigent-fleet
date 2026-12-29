@@ -137,6 +137,12 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a model id for a model the route lacks", func(p *Policy, _ *Inventory) {
 			p.Routes.Routes[4].Models, p.Routes.Routes[4].Native.ModelIDs = []string{"c/m"}, map[string]string{"m": "m-1", "z": "z-1"}
 		}, `model_ids names "z"`},
+		{"a thinking level for a model the route lacks", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Models, p.Routes.Routes[4].Native.Thinking = []string{"c/m"}, map[string]string{"m": "max", "z": "max"}
+		}, `thinking names "z"`},
+		{"a thinking level Vibe does not know", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Models, p.Routes.Routes[4].Native.Thinking = []string{"c/m"}, map[string]string{"m": "maximal"}
+		}, `thinking "maximal" of m`},
 		{"a Zen model not named free", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Models = []string{"x"} }, "is not a -free id"},
 		{"a gateway route without its block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Gateway = nil }, "a gateway route has"},
 		{"a gateway route with a native block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Native = &Native{} }, "a gateway route has"},

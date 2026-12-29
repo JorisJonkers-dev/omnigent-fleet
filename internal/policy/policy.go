@@ -44,6 +44,9 @@ type Native struct {
 	// ModelIDs are the client's own ids of the models it names differently from the gateway. Every
 	// other model has one name on both.
 	ModelIDs map[string]string `yaml:"model_ids"`
+	// Thinking is how hard a model thinks, by model. Vibe runs a model without one on that model's
+	// lowest level.
+	Thinking map[string]string `yaml:"thinking"`
 }
 
 // Account is one allowance a native client's launcher can start on. The client reaches the
