@@ -360,6 +360,14 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   # Vibe's own directory: its launcher, its config and its keys (the two plans' and the gateway's),
   # which only Vibe's sandbox reads (hosts/vibe-acp). No sandbox reads $secrets.
   vibe_home="$acp_homes/vibe"
+  # vibe_key_absent NAME: a plan without a key only takes that account from Vibe, so it holds nothing
+  # up; the gateway's key is one of the four agent-kit mints.
+  vibe_key_absent() {
+    case $1 in
+      LITELLM_*) miss "Vibe's $1" "run hosts/setup.sh as the owner" ;;
+      *) note "no $1: Vibe runs on its other accounts; run hosts/setup.sh as the owner to add it" ;;
+    esac
+  }
   if [ -e "$bin/vibe-acp" ]; then
     if [ "$check" = true ]; then would "remove the old launcher $bin/vibe-acp"
     else rm -f "$bin/vibe-acp" && did "removed the old launcher $bin/vibe-acp"; fi
@@ -369,7 +377,7 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   else mkdir -p "$vibe_home" && chmod 700 "$vibe_home" && cp "$here/vibe-acp" "$vibe_home/vibe-acp" && chmod 755 "$vibe_home/vibe-acp" && did "$vibe_home/vibe-acp"; fi
   put "$vibe_home/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe config"
   for name in $vibe_keys; do
-    if [ ! -s "$secrets/$name" ]; then miss "Vibe's $name" "run hosts/setup.sh as the owner"
+    if [ ! -s "$secrets/$name" ]; then vibe_key_absent "$name"
     elif cmp -s "$secrets/$name" "$vibe_home/keys/$name"; then ok "Vibe's $name in $vibe_home"
     elif [ "$check" = true ]; then would "copy Vibe's $name to $vibe_home"
     else (umask 077 && mkdir -p "$vibe_home/keys" && cp "$secrets/$name" "$vibe_home/keys/$name") && chmod 600 "$vibe_home/keys/$name" && did "Vibe's $name in $vibe_home"; fi
@@ -451,7 +459,7 @@ MBX_SHARE_WORKSPACE_ROOT=1
 MBX_GC_MAX_TOTAL_SIZE=$MBX_BUDGET$nix_ld$opencode_skip" "the session environment"
 
   section "  4d sign-ins"
-  for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_FREE_KEY $vibe_keys CLAUDE_CODE_OAUTH_TOKEN; do
+  for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_FREE_KEY LITELLM_OMNIGENT_VIBE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
     [ -s "$secrets/$name" ] || miss "$name" "step 3 writes it; run setup.sh again as the owner"
   done
   if ! command -v codex >/dev/null 2>&1; then
@@ -647,7 +655,7 @@ for plan in STUDY:Study PERSONAL:personal; do
     key=$(ask "Key of $plan") || key=''
   fi
   if [ -z "$key" ]; then
-    miss "the key of $plan" "run setup.sh again and paste it; until then Vibe runs on the other accounts"
+    note "no key of $plan: Vibe runs on its other accounts; run setup.sh again to add it"
   elif is_api_key "$key"; then
     miss "the key of $plan is a general API key, which does not spend the plan" "create one at https://chat.mistral.ai/code/extensions, not at console.mistral.ai, and run setup.sh again"
   else

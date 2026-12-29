@@ -32,7 +32,7 @@ step() {
   {
     # shellcheck disable=SC2016 # the stubs are written out, not expanded here
     printf '%s\n' 'ok() { echo "ok: $1"; }; did() { echo "did: $1"; }; would() { echo "would: $1"; }' \
-      'note() { :; }; miss() { echo "miss: $1"; }; has_secret() { [ -s "$1" ]; }; put_secret() { cat >"$1"; }' \
+      'note() { echo "note: $1"; }; miss() { echo "miss: $1"; }; has_secret() { [ -s "$1" ]; }; put_secret() { cat >"$1"; }' \
       'ask() { echo "asked: $1" >&2; [ -n "$PASTED" ] || return 1; printf %s "$PASTED"; }'
     printf 'check=%s secrets=%s\n' "$1" "$work/worker"
     cat "$work/step"
@@ -65,7 +65,8 @@ if [ -e "$work/worker/MISTRAL_PERSONAL_API_KEY" ]; then echo 'FAIL a refused key
 fresh; step false down-key
 holds 'a key Mistral does not answer about is kept' MISTRAL_PERSONAL_API_KEY down-key
 fresh; step false ''
-says 'nothing pasted is reported, and the setup goes on' 'miss: the key of the personal Vibe plan'
+says 'nothing pasted is reported, and holds nothing up' 'note: no key of the personal Vibe plan: Vibe runs on its other accounts; run setup.sh again to add it'
+if grep -q '^miss' "$work/out"; then echo 'FAIL a plan without a key counts as missing' >&2; failed=$((failed + 1)); else echo 'ok   and does not count as missing'; fi
 
 fresh; echo stored-study >"$work/store/MISTRAL_STUDY_API_KEY"
 step true pasted
