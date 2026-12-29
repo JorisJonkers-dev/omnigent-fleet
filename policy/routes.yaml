@@ -4,7 +4,7 @@
 #   harness      what runs the model: claude-native, pi, opencode-native, or acp:<name> for Vibe
 #   entitlement  whose account or allowance pays
 #   pricing      subscription | metered | free | included
-#   path         native: the client's own account sign-in, never an API key
+#   path         native: the client's own account, by its sign-in or, for Vibe, its plan's key
 #                gateway: the estate's model gateway (LiteLLM); the model prefix selects the
 #                account. A gateway route on OpenCode names the OpenCode provider the worker's
 #                opencode.json declares for it and the key that provider reads.
@@ -12,7 +12,7 @@
 #
 # Subscriptions run only on their own client, because that is what the subsidised access covers:
 # both Vibe plans on Vibe, OpenCode Go on OpenCode, Claude on Claude Code. Everything that is not
-# an account sign-in goes through the gateway, which holds the provider keys and the caps.
+# an account of the client's own goes through the gateway, which holds the provider keys and the caps.
 #
 # Model lists. A gateway route declares no `models` and no `default_model`: the gateway's own
 # listing (`/v1/models`, the ids under the route's `model_prefix`) is its model list, and the role
@@ -35,7 +35,7 @@ endpoints:
 
 # Pi's gateway credential, under this name in the worker's secrets. A key cannot tell which client
 # calls it, so every harness has its own: Pi this one (the free group, public work only), OpenCode the keys
-# its routes name, and the Vibe launcher LITELLM_OMNIGENT_VIBE_KEY (the plan accounts). Each is
+# its routes name, and the Vibe launcher LITELLM_OMNIGENT_VIBE_KEY (the API allowance). Each is
 # minted by agent-kit (registry/estate-tooling.yaml, agents omnigent*) and copied by setup.sh.
 gateway_credential: LITELLM_OMNIGENT_KEY
 
@@ -54,24 +54,41 @@ routes:
     legacy: { harness: claude, selection: "interactive claude-personal; model-gateway client claude-personal" }
 
   - id: vibe
-    description: The two Vibe plans (personal and Study), balanced and failed over by the gateway.
+    description: The two Vibe plans (Study, then personal), straight at Mistral, then the Mistral API allowance.
     harness: acp:vibe
     entitlement: vibe
     pricing: subscription
     path: native
-    # Vibe itself, over ACP, on the gateway provider agent-kit writes into the Vibe home
-    # (`litellm-vibe-cli`, on agent-kit's existing Vibe credential). The gateway spreads `vibe/<id>`
-    # over both plan accounts and moves to the other when one is spent, so the fleet names one route.
-    native: { endpoint: gateway, launcher: vibe-acp, credential: LITELLM_OMNIGENT_VIBE_KEY }
+    # Vibe itself, over ACP. Mistral counts a Vibe key that comes through any other program, the
+    # gateway included, as API use (owner's test, 2026-12-29), so the plans run on Vibe's own
+    # connection. hosts/vibe-acp starts each session on the first account with allowance left, in
+    # this order; the last one is the API allowance, which does go through the gateway.
+    native:
+      endpoint: mistral
+      launcher: vibe-acp
+      accounts:
+        - {id: vibe-study, endpoint: mistral, credential: MISTRAL_STUDY_API_KEY}
+        - {id: vibe-personal, endpoint: mistral, credential: MISTRAL_PERSONAL_API_KEY}
+        - {id: vibe-api, endpoint: gateway, credential: LITELLM_OMNIGENT_VIBE_KEY, model_prefix: vibe-api/}
+      # Mistral's own names, where the gateway's differ.
+      model_ids:
+        mistral-code: mistral-code-latest
+        glm-5.3: zai-glm-5-3
+        glm-5.3-flash: zai-glm-5-3-flash
+        deepseek-v4.1-flash: deepseek-v4-1-flash-1017
     # Kept: Vibe's config.toml (`harness-config vibe`) declares one alias per model, and Vibe has no
-    # listing to read at render time. `resolve` offers these as the route's models too.
+    # listing to read at render time. `resolve` offers these as the route's models too. The same
+    # models are there per account, as vibe-study/<id>, vibe-personal/<id> and vibe-api/<id>.
     models:
-      - litellm-vibe-cli/mistral-vibe-cli-with-tools
-      - litellm-vibe-cli/mistral-medium
-      - litellm-vibe-cli/codestral
-      - litellm-vibe-cli/glm-5.3-flash
-      - litellm-vibe-cli/deepseek-v4.1-flash
-    default_model: litellm-vibe-cli/mistral-vibe-cli-with-tools
+      - vibe/mistral-vibe-cli-with-tools
+      - vibe/mistral-medium
+      - vibe/mistral-large-4
+      - vibe/mistral-5-flash
+      - vibe/mistral-code
+      - vibe/glm-5.3
+      - vibe/glm-5.3-flash
+      - vibe/deepseek-v4.1-flash
+    default_model: vibe/mistral-vibe-cli-with-tools
     data_scope: any
     status: unverified
     legacy: { harness: vibe, selection: "model-gateway step vibe-plan (accounts vibe-study, then vibe)" }
@@ -86,8 +103,7 @@ routes:
     data_scope: any
     # Disabled (owner, 2026-12-06): Omnigent gives a harness one provider per host, so Pi holds one
     # key, and that key is now the free pool's (route `free-pi`). The two API allowances are the
-    # last fallback of the `vibe` route instead: the gateway falls from vibe/<model> to
-    # vibe-api/<model> once both plans are spent (litellm#425).
+    # last account of the `vibe` route instead.
     status: disabled
     legacy: { harness: opencode, selection: "model-gateway step vibe-api (accounts vibe-study-api, then vibe-api)" }
 

@@ -22,11 +22,12 @@
 #                administrator (macOS: created here; NixOS: nix-config's omnigent module)
 #   2 clone      the fleet's public clone in the worker's ~/Projects, at --ref, and the inventory
 #   3 secrets    the worker's keys and sign-ins, each in a file only the worker reads: the four
-#                gateway keys (copied from yours), a Claude token and
+#                gateway keys (copied from yours), the two Vibe plans' keys (the Study one copied
+#                from yours after `vibe-study --login`, else pasted once), a Claude token and
 #                one GitHub token per owner (pasted once), and your git identity
 #   4 worker     as the worker: toolchains and clients (Claude Code, Codex, Pi, OpenCode, Vibe, gh),
 #                the omnigent client, the harness configs (every model through the gateway except
-#                the Claude and Codex account sign-ins), launchers, the Codex and Omnigent
+#                the Claude, Codex and Vibe accounts), launchers, the Codex and Omnigent
 #                sign-ins, and the fleet's agents on the server
 #   5 migrate    with --migrate: your agent history, as above
 #   6 service    the host service as the worker, at boot, with nobody logged in
@@ -42,6 +43,9 @@ token_owners=${FLEET_TOKEN_OWNERS:-JorisJonkers-dev ExtraToast}
 # What the worker's tokens may do: work on code, issues and pull requests, re-run CI and edit
 # workflows; read alerts, deployments and Pages. Override with FLEET_TOKEN_PERMISSIONS.
 token_permissions=${FLEET_TOKEN_PERMISSIONS:-contents=write&pull_requests=write&issues=write&statuses=write&actions=write&workflows=write&code_quality=read&security_events=read&vulnerability_alerts=read&secret_scanning_alerts=read&deployments=read&pages=read&metadata=read}
+# The keys Vibe's launcher starts on (policy/routes.yaml, route vibe): the Study plan's, the
+# personal plan's and the gateway's for the API allowance.
+vibe_keys='MISTRAL_STUDY_API_KEY MISTRAL_PERSONAL_API_KEY LITELLM_OMNIGENT_VIBE_KEY'
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
@@ -353,8 +357,8 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
     elif [ "$check" = true ]; then would "copy $dst"
     else mkdir -p "$bin" && cp "$src" "$dst" && chmod 755 "$dst" && did "$dst"; fi
   done
-  # Vibe's own directory: its launcher, its config and its gateway key, which only Vibe's sandbox
-  # reads (hosts/vibe-acp). No sandbox reads $secrets.
+  # Vibe's own directory: its launcher, its config and its keys (the two plans' and the gateway's),
+  # which only Vibe's sandbox reads (hosts/vibe-acp). No sandbox reads $secrets.
   vibe_home="$acp_homes/vibe"
   if [ -e "$bin/vibe-acp" ]; then
     if [ "$check" = true ]; then would "remove the old launcher $bin/vibe-acp"
@@ -364,10 +368,17 @@ NIX_LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH"
   elif [ "$check" = true ]; then would "copy $vibe_home/vibe-acp"
   else mkdir -p "$vibe_home" && chmod 700 "$vibe_home" && cp "$here/vibe-acp" "$vibe_home/vibe-acp" && chmod 755 "$vibe_home/vibe-acp" && did "$vibe_home/vibe-acp"; fi
   put "$vibe_home/config.toml" "$(omnifleet harness-config --harness vibe)" "the Vibe config"
-  if [ ! -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" ]; then miss "Vibe's gateway key" "run hosts/setup.sh as the owner"
-  elif cmp -s "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key"; then ok "Vibe's gateway key in $vibe_home"
-  elif [ "$check" = true ]; then would "copy Vibe's gateway key to $vibe_home"
-  else (umask 077 && mkdir -p "$vibe_home" && cp "$secrets/LITELLM_OMNIGENT_VIBE_KEY" "$vibe_home/key") && chmod 600 "$vibe_home/key" && did "Vibe's gateway key in $vibe_home"; fi
+  for name in $vibe_keys; do
+    if [ ! -s "$secrets/$name" ]; then miss "Vibe's $name" "run hosts/setup.sh as the owner"
+    elif cmp -s "$secrets/$name" "$vibe_home/keys/$name"; then ok "Vibe's $name in $vibe_home"
+    elif [ "$check" = true ]; then would "copy Vibe's $name to $vibe_home"
+    else (umask 077 && mkdir -p "$vibe_home/keys" && cp "$secrets/$name" "$vibe_home/keys/$name") && chmod 600 "$vibe_home/keys/$name" && did "Vibe's $name in $vibe_home"; fi
+  done
+  # The one key of before the plans had their own.
+  if [ -e "$vibe_home/key" ]; then
+    if [ "$check" = true ]; then would "remove $vibe_home/key"
+    else rm -f "$vibe_home/key" && did "removed $vibe_home/key"; fi
+  fi
   config=$(omnifleet host-config --role "$role" --launchers "$bin" --secrets-dir "$secrets" --acp-homes "$acp_homes" --home "$HOME" $nix_store)
   # Two parts of this file are written by Omnigent, not by the fleet config; keep both. The host
   # writes its identity (host: host_id, name) on its first start: without it the next start
@@ -440,7 +451,7 @@ MBX_SHARE_WORKSPACE_ROOT=1
 MBX_GC_MAX_TOTAL_SIZE=$MBX_BUDGET$nix_ld$opencode_skip" "the session environment"
 
   section "  4d sign-ins"
-  for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_VIBE_KEY LITELLM_OMNIGENT_FREE_KEY CLAUDE_CODE_OAUTH_TOKEN; do
+  for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_FREE_KEY $vibe_keys CLAUDE_CODE_OAUTH_TOKEN; do
     [ -s "$secrets/$name" ] || miss "$name" "step 3 writes it; run setup.sh again as the owner"
   done
   if ! command -v codex >/dev/null 2>&1; then
@@ -609,6 +620,38 @@ for name in LITELLM_OMNIGENT_KEY LITELLM_OMNIGENT_OPENCODE_KEY LITELLM_OMNIGENT_
     would "copy $name"
   else
     printf '%s' "$key" | put_secret "$secrets/$name" && did "$name"
+  fi
+done
+# The two Vibe plans. Mistral bills a Vibe key as the plan only when Vibe itself uses it, so the
+# worker's Vibe holds the keys and no gateway does.
+# is_api_key KEY: Mistral says this is a general API key, which spends the API allowance instead.
+# An answer that does not say so, or none, passes.
+is_api_key() {
+  printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -qsf -m 10 -K - https://console.mistral.ai/api/vibe/whoami 2>/dev/null |
+    tr -d ' \t\r\n' | grep -qi '"plan_type":"api"'
+}
+for plan in STUDY:Study PERSONAL:personal; do
+  name=MISTRAL_${plan%%:*}_API_KEY
+  plan="the ${plan#*:} Vibe plan"
+  if has_secret "$secrets/$name"; then
+    ok "the key of $plan"
+    continue
+  fi
+  key=$(agent-kit-secret get "$name" 2>/dev/null) || key=''
+  if [ "$check" = true ]; then
+    if [ -n "$key" ]; then would "copy the key of $plan"; else would "ask for the key of $plan"; fi
+    continue
+  fi
+  if [ -z "$key" ]; then
+    note "Open https://chat.mistral.ai/code/extensions signed in to the account of $plan, create a Vibe CLI key and paste it."
+    key=$(ask "Key of $plan") || key=''
+  fi
+  if [ -z "$key" ]; then
+    miss "the key of $plan" "run setup.sh again and paste it; until then Vibe runs on the other accounts"
+  elif is_api_key "$key"; then
+    miss "the key of $plan is a general API key, which does not spend the plan" "create one at https://chat.mistral.ai/code/extensions, not at console.mistral.ai, and run setup.sh again"
+  else
+    printf '%s' "$key" | put_secret "$secrets/$name" && did "the key of $plan"
   fi
 done
 if has_secret "$secrets/CLAUDE_CODE_OAUTH_TOKEN"; then

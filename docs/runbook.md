@@ -52,8 +52,13 @@ that need it.
    (a background account's keychain is locked):
    - the four gateway keys, copied from your secret store: `LITELLM_OMNIGENT_KEY` (Pi),
      `LITELLM_OMNIGENT_OPENCODE_KEY` and `LITELLM_OMNIGENT_FREE_KEY` (OpenCode) and
-     `LITELLM_OMNIGENT_VIBE_KEY` (Vibe). A key cannot tell which client calls it, so the Vibe
-     plans and the public-only free pool each have their own;
+     `LITELLM_OMNIGENT_VIBE_KEY` (Vibe's API allowance). A key cannot tell which client calls it, so
+     each client and the public-only free pool have their own;
+   - the two Vibe plans' keys, which the worker's Vibe uses straight at Mistral:
+     `MISTRAL_STUDY_API_KEY`, copied from your secret store when you signed in with
+     `vibe-study --login`, and `MISTRAL_PERSONAL_API_KEY`. One that is not in your store is asked for:
+     sign in to that plan's account at <https://chat.mistral.ai/code/extensions>, create a Vibe CLI
+     key and paste it. A key from console.mistral.ai is a general API key and is refused here;
    - `CLAUDE_CODE_OAUTH_TOKEN`: paste the output of `claude setup-token`, run with your personal
      subscription. `hosts/claude`, the worker's one Claude (default `~/.claude`), reads it just
      before Claude starts;
@@ -73,9 +78,9 @@ that need it.
    - the launchers and the generated configs: `~/.omnigent/config.yaml`, `~/.omnigent/worker.env`,
      OpenCode's gateway providers (`omnifleet harness-config opencode`, every model the worker's
      keys list) and Vibe's own directory `~/.local/libexec/omnigent-fleet/vibe`: its launcher, its
-     config (`omnifleet harness-config vibe`) and its gateway key, which only Vibe's sandbox can
+     config (`omnifleet harness-config vibe`) and its keys, which only Vibe's sandbox can
      read (Omnigent grants an ACP agent the directory its command is in). Every
-     model goes through the gateway except Claude's and Codex's account sign-ins;
+     model goes through the gateway except those of the Claude, Codex and Vibe accounts;
    - Codex signed in to your personal ChatGPT account and the worker signed in to Omnigent: each
      prints a link and a code to open once;
    - the fleet's agents on the server (section 3).
@@ -140,6 +145,12 @@ omnifleet resolve --role research --visibility public --harness opencode   # thi
 omnifleet resolve --role implement --visibility public --route free-pi     # this route only
 ```
 
+What each Vibe account has left, and which one the next session starts on, asked as the worker:
+
+```sh
+~/.local/libexec/omnigent-fleet/vibe/vibe-acp --accounts
+```
+
 Every chain opens on the free pool for public work, Pi's `free-pi` first and OpenCode's `free`
 next; a private or unknown repository skips both. Every chain also has a rung on each worker
 harness, so `--harness pi|opencode|vibe` gives every role on every harness.
@@ -190,6 +201,9 @@ curl -fsSL https://raw.githubusercontent.com/JorisJonkers-dev/omnigent-fleet/mai
   run agent-kit setup, which mints a new one, then remove the worker's
   `~/.config/omnigent-worker/NAME` and run `hosts/setup.sh` again. Every harness reads its key
   per session, so no restart.
+- **A Vibe plan's key** (`MISTRAL_STUDY_API_KEY`, `MISTRAL_PERSONAL_API_KEY`): for Study run
+  `vibe-study --login`; then remove the worker's `~/.config/omnigent-worker/NAME` (`sudo rm`) and run
+  `hosts/setup.sh` again. The next Vibe session uses it.
 - **Claude token or a GitHub token:** remove its file in the worker's `~/.config/omnigent-worker`
   (`sudo rm`) and run `hosts/setup.sh` again; it asks for a new one.
 - **OIDC client secret:** in the estate repository, `bootstrap/secrets.sh --only omnigent --rotate`.

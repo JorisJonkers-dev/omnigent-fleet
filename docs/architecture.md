@@ -71,12 +71,12 @@ The routes and their harnesses follow the owner's rules:
 | Route | Harness | Why there |
 |---|---|---|
 | `claude` | Claude Code | The worker's one Claude, on the personal subscription's sign-in; no API key |
-| `vibe` | Vibe over ACP | Both plans; the gateway balances them and moves to the other when one is spent, then, last, to both Mistral API allowances |
+| `vibe` | Vibe over ACP, straight at Mistral | The Study plan, then the personal one, then, last and through the gateway, the Mistral API allowances. Mistral bills a plan's key as API use when any other program sends it, the gateway included |
 | `opencode-go`, `opencode-go-free` | OpenCode, through the gateway | The Go plan is served only to OpenCode |
 | `free` | OpenCode, through the gateway | The general free pool, with Zen's free models; public work only, on its own key |
 | `opencode-zen` | OpenCode | Disabled: it needs OpenCode's own sign-in, and the free pool covers it |
 | `free-pi` | Pi, through the gateway | The general free pool, public work only, on Pi's own key |
-| `vibe-api` | Pi | Disabled: Pi holds one key, now the free pool's; the API allowances are the `vibe` route's last fallback |
+| `vibe-api` | Pi | Disabled: Pi holds one key, now the free pool's; the API allowances are the `vibe` route's last account |
 | `local` | Pi | Disabled: the desktop's GPU model server is gone |
 
 Codex is signed in to the owner's personal account in the worker account; no route uses it yet.
@@ -85,7 +85,8 @@ Codex is signed in to the owner's personal account in the worker account; no rou
 
 A profile is what a worker may do, on one harness. Worker profiles are generated: every worker
 harness runs every role, as the profile `<harness>-<role>`, so `omnifleet render` writes one
-bundle per pair. The only declared profile is the coordinator, `supervisor`.
+bundle per pair. The declared profiles are the two coordinators: `supervisor` on Claude Code and
+`supervisor-vibe` on Vibe.
 
 | Role | Access | Network | For |
 |---|---|---|---|
@@ -221,7 +222,8 @@ memory of `rust-analyzer analysis-stats`.
 
 ## Delegation
 
-Delegation is Omnigent's own. The `fleet-supervisor` bundle declares every worker profile as a
+Delegation is Omnigent's own. Each coordinator's bundle (`fleet-supervisor` on Claude Code,
+`fleet-supervisor-vibe` on Vibe) declares every worker profile as a
 sub-agent (`tools.agents`, with the workers under `agents/<profile>/`), so the coordinator starts
 a worker with `sys_session_send`, passing the task, the model and the effort, and the worker shows
 in the Subagents panel. `spawn: true` adds `sys_session_create`, which starts a registered
@@ -234,6 +236,28 @@ to delegate, how to brief a worker and how a critique stays on another vendor. P
 starts on the free pool; `--harness` and `--route` let the coordinator run any role on any worker
 harness. Pi's models are listed in the host config, so `sys_list_models` offers them; OpenCode
 lists none before a session starts.
+
+### The coordinator on Vibe
+
+`fleet-supervisor-vibe` gets what the Claude one gets: Omnigent's session tools with every worker,
+the `fleet-routing` skill, the worker account's own skills (`~/.claude/skills`) and instructions
+(`~/.claude/CLAUDE.md`), and an unconfined shell with `git`, `gh` and `omnifleet`. It does not get
+Claude Code's plugins. Two things differ:
+
+- It asks. A Vibe worker runs its tools without asking because its sandbox confines it. The
+  coordinator has no sandbox, so each tool Vibe wants approved shows as a card in the session. Vibe
+  can remember an answer for the session.
+- A critique of its own work names the vendor of the model it ran (`--writer-vendor mistral`), so the
+  critic runs on another one.
+
+### The accounts of Vibe
+
+`policy/routes.yaml` lists the accounts of the `vibe` route in the order they are spent, and Vibe's
+launcher (`hosts/vibe-acp`) picks one when a session starts: the first that has a key and has not
+used its month's Vibe allowance, which Mistral tells without a model call. When Mistral does not
+tell, the account is tried. The choice holds for the session: when a plan runs out midway, that turn
+ends with Vibe's usage limit and the next session starts on the next account. A model named by its
+account, such as `vibe-personal/glm-5.3-flash`, runs on that account whatever the launcher chose.
 
 ### Model lists
 

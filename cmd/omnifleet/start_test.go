@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -592,6 +593,22 @@ func TestThePolicyDirectoryComesFromTheEnvironment(t *testing.T) {
 	h := newHarness(t)
 	h.vars["OMNIFLEET_POLICY"] = policyDir
 	h.expect(0, "validate")
+}
+
+func TestAPlansOwnKeyIsNeverAGatewayKey(t *testing.T) {
+	p, err := policy.Load(policyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := credentials(p)
+	for _, plan := range []string{"ONE_KEY", "TWO_KEY"} {
+		if slices.Contains(names, plan) {
+			t.Errorf("%s would be sent to the gateway: %v", plan, names)
+		}
+	}
+	if !slices.Contains(names, "ACP_KEY") {
+		t.Errorf("the API allowance's key is missing: %v", names)
+	}
 }
 
 func TestHarnessConfigPrintsAWorkersOpenCodeAndVibeConfigs(t *testing.T) {

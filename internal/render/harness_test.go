@@ -41,48 +41,65 @@ func TestAWorkersOpenCodeConfigDeclaresEachGatewayRouteWithItsKeyFile(t *testing
 	}
 }
 
-func TestAWorkersVibeHomeNamesTheGatewayAndTheKeyVariable(t *testing.T) {
-	p := fixturePolicy(t)
-	cfg := string(VibeConfig(p))
+func TestAWorkersVibeConfigHasOneProviderPerAccountInTheOrderTheyAreSpent(t *testing.T) {
+	cfg := string(VibeConfig(fixturePolicy(t)))
+	last := -1
 	for _, want := range []string{
+		`skill_paths = ["~/.claude/skills"]`,
 		`active_model = "acme-cli/alpha-pro"`,
-		`api_key_env_var = "ACP_KEY"`,
-		`name = "vibe/gamma-code"`,
-		`alias = "acme-cli/gamma-code"`,
+		"name = \"one\"\napi_base = \"https://plan.example/v1\"\napi_key_env_var = \"ONE_KEY\"\napi_style = \"openai\"\nbackend = \"mistral\"\n",
+		"name = \"two\"\napi_base = \"https://plan.example/v1\"\napi_key_env_var = \"TWO_KEY\"\napi_style = \"openai\"\nbackend = \"mistral\"\n",
+		"name = \"api\"\napi_base = \"https://gateway.example/v1\"\napi_key_env_var = \"ACP_KEY\"\napi_style = \"openai\"\nbackend = \"generic\"\n",
+	} {
+		at := strings.Index(cfg, want)
+		if at <= last {
+			t.Errorf("vibe config lacks %q, or has it out of order:\n%s", want, cfg)
+		}
+		last = at
+	}
+}
+
+func TestEveryAccountOfAVibeConfigHasEachModelUnderItsOwnName(t *testing.T) {
+	cfg := string(VibeConfig(fixturePolicy(t)))
+	for _, want := range []string{
+		"name = \"gamma-mid\"\nprovider = \"one\"\nalias = \"one/gamma-mid\"\n",
+		"name = \"gamma-code-0711\"\nprovider = \"two\"\nalias = \"two/gamma-code\"\n",
+		"name = \"api/gamma-code\"\nprovider = \"api\"\nalias = \"api/gamma-code\"\n",
 	} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("vibe config lacks %q:\n%s", want, cfg)
 		}
 	}
-	if n := strings.Count(cfg, "[[providers]]"); n != 1 {
-		t.Errorf("%d providers, want 1:\n%s", n, cfg)
-	}
-	vibe, _ := p.Route("acp-plan")
-	vibe.DefaultModel = ""
-	p.Routes.Routes = []policy.Route{vibe}
-	if strings.Contains(string(VibeConfig(p)), "active_model") {
-		t.Error("a route without a default names no active model")
+	if n := strings.Count(cfg, "[[models]]"); n != 12 {
+		t.Errorf("%d models, want the 4 of the route for each of its 3 accounts:\n%s", n, cfg)
 	}
 }
 
-func TestOnlyEnabledGatewayRoutesReachAWorkersHarnessConfigs(t *testing.T) {
+func TestARouteWithoutADefaultNamesNoActiveModel(t *testing.T) {
+	p := fixturePolicy(t)
+	vibe, _ := p.Route("acp-plan")
+	vibe.DefaultModel = ""
+	p.Routes.Routes = []policy.Route{vibe}
+	if cfg := string(VibeConfig(p)); strings.Contains(cfg, "active_model") {
+		t.Errorf("a route without a default names an active model:\n%s", cfg)
+	}
+}
+
+func TestOnlyEnabledRoutesReachAWorkersHarnessConfigs(t *testing.T) {
 	p := fixturePolicy(t)
 	gogo, _ := p.Route("sub-oc")
 	vibe, _ := p.Route("acp-plan")
 	offGo := gogo
 	offGo.Status, offGo.Gateway = "disabled", &policy.Gateway{ModelPrefix: "x/", Provider: "litellm-off", Credential: "C"}
-	noNative, ownSignIn, offVibe, second := vibe, vibe, vibe, vibe
+	noNative, offVibe := vibe, vibe
 	noNative.Native = nil
-	ownSignIn.Native = &policy.Native{Endpoint: "mistral", Launcher: "l"}
-	offVibe.Status = "disabled"
-	offVibe.Models = []string{"off-provider/m"}
-	second.Models, second.DefaultModel = []string{"other/m"}, "other/m"
-	p.Routes.Routes = []policy.Route{offGo, noNative, ownSignIn, offVibe, vibe, second}
+	offVibe.Status, offVibe.DefaultModel = "disabled", "off/m"
+	p.Routes.Routes = []policy.Route{offGo, noNative, offVibe, vibe}
 	if strings.Contains(string(OpenCodeConfig(p, nil, "/s")), "litellm-off") {
 		t.Error("a disabled route got an OpenCode provider")
 	}
 	cfg := string(VibeConfig(p))
-	if strings.Count(cfg, "active_model") != 1 || strings.Contains(cfg, "off-provider") || strings.Count(cfg, "[[providers]]") != 2 {
+	if strings.Count(cfg, "active_model") != 1 || strings.Contains(cfg, "off/m") || strings.Count(cfg, "[[providers]]") != 3 {
 		t.Errorf("vibe config:\n%s", cfg)
 	}
 }

@@ -38,8 +38,22 @@ type Native struct {
 	// Launcher is the command, on the host's launcher directory, that starts the client signed
 	// in to this route's account.
 	Launcher string `yaml:"launcher"`
-	// Credential, on a route whose endpoint is the gateway, is the key its launcher reads.
-	Credential string `yaml:"credential"`
+	// Accounts are the accounts the launcher spends, in order, for a client that starts on a key
+	// (Vibe) rather than on one sign-in of its own.
+	Accounts []Account `yaml:"accounts"`
+	// ModelIDs are the client's own ids of the models it names differently from the gateway. Every
+	// other model has one name on both.
+	ModelIDs map[string]string `yaml:"model_ids"`
+}
+
+// Account is one allowance a native client's launcher can start on. The client reaches the
+// provider's own endpoint with a plan's key; an account on the gateway is an API allowance, whose
+// model prefix selects it there.
+type Account struct {
+	ID          string `yaml:"id"`
+	Endpoint    string `yaml:"endpoint"`
+	Credential  string `yaml:"credential"`
+	ModelPrefix string `yaml:"model_prefix"`
 }
 
 // Gateway is a route through the estate's model gateway. The gateway holds the upstream

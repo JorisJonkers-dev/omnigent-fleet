@@ -700,15 +700,21 @@ func gatewayIDs(ctx context.Context, e env, p policy.Policy, secrets string) ([]
 	return out, held, nil
 }
 
-// credentials are the gateway keys the policy names: Pi's, then each OpenCode route's.
+// credentials are the gateway keys the policy names: Pi's, each OpenCode route's and those of the
+// accounts on the gateway. A plan's own key is never one: it goes to its provider alone.
 func credentials(p policy.Policy) []string {
 	names := []string{p.Routes.GatewayCredential}
 	for _, r := range p.Routes.Routes {
 		if r.Gateway != nil && r.Gateway.Credential != "" {
 			names = append(names, r.Gateway.Credential)
 		}
-		if r.Native != nil && r.Native.Credential != "" {
-			names = append(names, r.Native.Credential)
+		if r.Native == nil {
+			continue
+		}
+		for _, a := range r.Native.Accounts {
+			if a.Endpoint == "gateway" {
+				names = append(names, a.Credential)
+			}
 		}
 	}
 	return names

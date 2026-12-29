@@ -12,8 +12,8 @@ Every role runs on every worker harness: `pi-*`, `opencode-*` and `vibe-*` each 
 research worker, an implementer and a critic. Spread the work over them: several harnesses and
 models in parallel are the point of the fleet.
 
-Never start a fleet worker with Claude Code's Agent or Task tool. Those subagents run on Claude,
-whatever their name says. Fleet workers start only through `sys_session_send` or
+Never start a fleet worker with your own client's subagents (Claude Code's Agent or Task tool, Vibe's
+subagents). Those run on your own client and its plan, whatever their name says. Fleet workers start only through `sys_session_send` or
 `sys_session_create`.
 
 ## Choose the role
@@ -92,7 +92,8 @@ whatever their name says. Fleet workers start only through `sys_session_send` or
 
 - The critic always runs on another vendor than the implementer: resolve the critic with
   `--writer-vendor <vendor>`, the implementer's `vendor` from its resolve output. Resolve refuses
-  a critic without it. For work you wrote yourself, pass `--writer-vendor anthropic`.
+  a critic without it. For work you wrote yourself, pass the vendor of the model you run:
+  `anthropic` on Claude Code; on Vibe `mistral`, or `glm` or `deepseek` on one of those models.
 - Fresh context, no shared conclusions. The critic reports each finding as blocking or not, with
   evidence, and fixes nothing.
 

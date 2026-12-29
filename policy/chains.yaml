@@ -15,7 +15,7 @@ families:
   deepseek-flash: {vendor: deepseek, match: ["deepseek-v*-flash", "deepseek-v*-flash-free"]}
   mistral-large:  {vendor: mistral,  match: ["mistral-large", "mistral-large-[0-9]*"]}
   mistral-medium: {vendor: mistral,  match: ["mistral-medium", "mistral-medium-[0-9]*"]}
-  codestral:      {vendor: mistral,  match: ["codestral", "codestral-[0-9]*"]}
+  codestral:      {vendor: mistral,  match: ["codestral", "codestral-[0-9]*", "mistral-code"]}
   qwen-flash:     {vendor: qwen,     match: ["qwen*-flash"]}
   minimax-flash:  {vendor: minimax,  match: ["minimax-m*-flash", "minimax-m*-flash-free"]}
   hy-flash:       {vendor: hy,       match: ["hy*-flash", "hy*-flash-free"]}

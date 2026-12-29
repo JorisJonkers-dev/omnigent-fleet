@@ -1,22 +1,80 @@
 #!/bin/sh
 # The worker account's Vibe ACP launcher. hosts/setup.sh installs it in Vibe's own directory
-# (~/.local/libexec/omnigent-fleet/vibe), with the Vibe config and Vibe's gateway key beside it, and
+# (~/.local/libexec/omnigent-fleet/vibe), with the Vibe config and Vibe's keys beside it, and
 # names it there in ~/.omnigent/config.yaml. Omnigent lets an ACP agent's sandbox read the directory
-# its command is in and nothing else of the account, so this key reaches Vibe's sandbox only, never
+# its command is in and nothing else of the account, so these keys reach Vibe's sandbox only, never
 # another worker's.
 #
-# It starts the pinned vibe-acp (hosts/workers/mise.toml) with a fresh Vibe home in the session's
-# scratch directory, holding the fleet's config, whose provider reaches the Vibe plans and the
-# Mistral API through the gateway, and puts the key in the variable that provider names, for this
-# process only.
+#   vibe-acp [ARGS...]   start the pinned vibe-acp on the first account that has allowance left
+#   vibe-acp --accounts  say what each account has left and which one the next session takes
+#
+# The accounts are the providers of config.toml, in the order they are spent (policy/routes.yaml):
+# the two Vibe plans, each straight at Mistral, then the API allowance through the gateway. Mistral
+# bills a Vibe key that arrives through any other program as API use, so a plan never goes through
+# the gateway.
+#
+# An account is passed over when it has no key here or Mistral says its month's Vibe allowance is
+# used. The config names every model once per account (`vibe-personal/glm-5.3-flash`); this adds the
+# chosen account's under `vibe/`, the names the fleet asks for. The choice holds for the session: an
+# account that runs out midway ends its turn with Vibe's usage limit, and the next session starts on
+# the next account.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-key="$here/key"
-[ -s "$key" ] || { echo "vibe-acp: no $key; run hosts/setup.sh" >&2; exit 1; }
-LITELLM_OMNIGENT_VIBE_KEY=$(tr -d '[:space:]' <"$key")
+config="$here/config.toml"
+[ -s "$config" ] || { echo "vibe-acp: no $config; run hosts/setup.sh" >&2; exit 1; }
+
+# accounts: one line per provider of the config: its name, key variable, API base and backend.
+accounts() {
+  awk -v RS= -F '\n' '/^\[\[providers\]\]/ {
+    for (i = 1; i <= NF; i++) { split($i, kv, " = "); gsub(/"/, "", kv[2]); v[kv[1]] = kv[2] }
+    print v["name"], v["api_key_env_var"], v["api_base"], v["backend"]
+  }' "$config"
+}
+# used BASE KEY: the percentage of this month's Vibe allowance the key's account has used, or
+# nothing when Mistral does not say. The key goes to curl on stdin, never in its arguments.
+used() {
+  printf 'header = "Authorization: Bearer %s"\n' "$2" | curl -qsf -m 5 -K - "$1/billing/budget" 2>/dev/null | tr -d ' \t\r\n' |
+    sed -n 's/.*"vibe_budget":{\([^}]*\)}.*/\1/p' | sed -n 's/.*"usage_percentage":\([0-9.]*\).*/\1/p'
+}
+# spent PERCENTAGE: the last percent is left alone, so no session starts on it.
+spent() { [ -n "$1" ] && awk -v used="$1" 'BEGIN { exit !(used + 0 >= 99) }'; }
+
+report=false
+[ "${1:-}" != --accounts ] || report=true
+say() { if [ "$report" = true ]; then printf '%s\n' "$1"; else printf 'vibe-acp: %s\n' "$1" >&2; fi; }
+
+account='' last=''
+while read -r name var base backend; do
+  [ -s "$here/keys/$var" ] || { say "$name: no key"; continue; }
+  key=$(tr -d '[:space:]' <"$here/keys/$var")
+  export "$var=$key"
+  last=$name
+  # Once an account is chosen, only the report asks about the rest.
+  [ -z "$account" ] || [ "$report" = true ] || continue
+  if [ "$backend" != mistral ]; then
+    say "$name: the API allowance, through the gateway"
+  else
+    percent=$(used "$base" "$key" || true)
+    if spent "$percent"; then say "$name: ${percent}% of this month's Vibe allowance used, passed over"; continue; fi
+    say "$name: ${percent:-an unknown part}${percent:+%} of this month's Vibe allowance used"
+  fi
+  account=${account:-$name}
+done <<ACCOUNTS
+$(accounts)
+ACCOUNTS
+# Every account is spent: start on the last one, whose own refusal says when it resets.
+account=${account:-$last}
+[ -n "$account" ] || { echo "vibe-acp: no key in $here/keys; run hosts/setup.sh" >&2; exit 1; }
+say "this session: $account"
+[ "$report" = false ] || exit 0
+
 VIBE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/vibe-home.XXXXXX")
-cp "$here/config.toml" "$VIBE_HOME/config.toml"
-export LITELLM_OMNIGENT_VIBE_KEY VIBE_HOME
+export VIBE_HOME
+awk -v RS= -v from="alias = \"$account/" '{ print $0 "\n" }
+  /^\[\[models\]\]/ && (i = index($0, from)) { print substr($0, 1, i - 1) "alias = \"vibe/" substr($0, i + length(from)) "\n" }' \
+  "$config" >"$VIBE_HOME/config.toml"
+# A coordinator on Vibe follows the account's own instructions, which a worker's sandbox hides.
+[ ! -r "$HOME/.claude/CLAUDE.md" ] || cp "$HOME/.claude/CLAUDE.md" "$VIBE_HOME/AGENTS.md"
 # The real vibe-acp: the first one on PATH that is not a fleet launcher.
 real=''
 IFS=:

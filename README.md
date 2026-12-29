@@ -2,8 +2,9 @@
 
 The owner's agent fleet on [Omnigent](https://github.com/omnigent-ai/omnigent): the server on the
 estate's k3s cluster, the desktop and the laptop as connected hosts, and the worker profiles that
-run on them. Claude Code with the personal profile is the only coordinator. It plans, hands
-bounded tasks to cheap workers when that clearly pays off, and integrates their results.
+run on them. A coordinator plans, hands bounded tasks to cheap workers when that clearly pays off,
+and integrates their results. There are two: Claude Code with the personal profile
+(`fleet-supervisor`) and Vibe (`fleet-supervisor-vibe`).
 
 Machine-specific values (host names, host ids, workspace paths) live in the private
 `omnigent-fleet-private` repository. This repository holds everything that is the same on every
@@ -15,7 +16,7 @@ machine.
 | `policy/profiles.yaml` | Worker profiles: access, network and the routes they use. Every host runs every profile |
 | `policy/chains.yaml` | Model families and each role's routes in preference order, for `omnifleet resolve` |
 | `policy/inventory.example.yaml` | The shape of the private inventory |
-| `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile; the supervisor's carries every worker as a sub-agent. Do not edit; run `task render` |
+| `bundles/<profile>/` | Generated Omnigent agent bundles, one per profile; each coordinator's carries every worker as a sub-agent. Do not edit; run `task render` |
 | `cmd/omnifleet` | The CLI: validate, render, host-config, harness-config, hosts, drift, models, resolve |
 | `hosts/` | Connected-host setup: `bootstrap.sh` (the one command, from a new host) and `setup.sh` (its steps), the worker account's launchers and the pinned client versions |
 | `deploy/` | The deploy-kit Project Intent for the server |

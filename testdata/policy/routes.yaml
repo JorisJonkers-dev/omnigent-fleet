@@ -6,6 +6,7 @@ endpoints:
   gateway: https://gateway.example/v1
   opendev: https://opendev.example
   coord: https://coord.example
+  plan: https://plan.example
 
 gateway_credential: PI_KEY
 
@@ -25,12 +26,19 @@ routes:
   # An ACP route: the client has its own provider and no public listing, so it keeps a static list
   # of aliases (the provider, a slash and the model).
   - id: acp-plan
-    description: An ACP client on gateway providers.
+    description: An ACP client on its plans' own endpoint, then on an API allowance.
     harness: acp:vibe
     entitlement: acp
     pricing: subscription
     path: native
-    native: { endpoint: gateway, launcher: acp-launch, credential: ACP_KEY }
+    native:
+      endpoint: plan
+      launcher: acp-launch
+      accounts:
+        - {id: one, endpoint: plan, credential: ONE_KEY}
+        - {id: two, endpoint: plan, credential: TWO_KEY}
+        - {id: api, endpoint: gateway, credential: ACP_KEY, model_prefix: api/}
+      model_ids: {gamma-code: gamma-code-0711}
     models: [acme-cli/alpha-pro, acme-cli/beta-7b, acme-cli/gamma-mid, acme-cli/gamma-code]
     default_model: acme-cli/alpha-pro
     data_scope: any

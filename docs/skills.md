@@ -99,7 +99,8 @@ Essentials:
 - **Pi and OpenCode workers:** only the fleet's own Rust skills, by role. When a profile needs a skill, pin it with
   `npx skills` and its lockfile into the host account's `~/.agents/skills`, which Pi, OpenCode
   and Codex all read. Pi also reads `.agents/skills` in the repository.
-- **Vibe:** no public documentation says Vibe reads SKILL.md, so the `vibe-*` profiles get none.
+- **Vibe:** Vibe reads SKILL.md folders from its `skill_paths`. Its config names the worker account's
+  `~/.claude/skills`, which the coordinator on Vibe sees and a worker's sandbox hides.
 - **Cross-model review through the gateway:** no maintained collection does this over an
   OpenAI-compatible endpoint. gstack and
   [Dzazaleo/adversarial-review-skills](https://github.com/Dzazaleo/adversarial-review-skills)
