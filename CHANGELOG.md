@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+
+### Features
+
+* **server:** list Vibe among the harnesses of the web UI ([#126](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/126)) ([9378f89](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/9378f89f6572bb2b420fb4677ae5eec6277773ea))
+* **vibe:** run the Vibe plans straight at Mistral, and add a coordinator on Vibe ([#121](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/121)) ([1f38f74](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/1f38f7460e5edea1727d0cd248fc25df09a4d7a6))
+
+
+### Bug Fixes
+
+* **vibe:** let the coordinator start workers, and keep the worker's git identity ([#125](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/125)) ([8f88d47](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/8f88d4754d3c2765051872146065747106c0d20e))
+* **vibe:** start on macOS, where the sandbox refuses a here-document ([#124](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/124)) ([470ed0d](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/470ed0d4e401937da4f80697e758dee18f37f02a))
+
 ## [0.2.0](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.1.2...v0.2.0) (2026-12-13)
 
 
