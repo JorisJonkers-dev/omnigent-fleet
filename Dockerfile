@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.28
+# syntax=docker/dockerfile:1.29
 # The Omnigent server as the estate runs it: upstream's server image with the `kubernetes` extra,
 # pinned by digest, run as an unprivileged user so deploy-kit's hardening posture admits it.
 # Renovate bumps the tag and digest together; a bump is a `fix`, so it is released.
