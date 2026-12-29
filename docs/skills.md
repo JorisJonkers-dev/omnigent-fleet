@@ -135,6 +135,7 @@ Each patch file says what it fixes.
 |---|---|
 | `0001-acp-mcp-sandbox-grants` | Vibe workers had no Omnigent tools: the tool relay (`serve-mcp`) Vibe starts in its own sandbox could not import (no writable temp folder), had no access to its bridge and socket folders, and on NixOS lacked `NIX_LD`. The sandbox gets only that session's relay folders, never the shared root that holds other sessions' tokens |
 | `0002-bwrap-shell-request-nix-ld` | On NixOS a sandboxed shell started as an isolated Bubblewrap request died before it ran ("Shell request init did not publish readiness"): its launcher dropped `NIX_LD` |
+| `0003-acp-vibe-tool-names` | Vibe could not use an Omnigent tool it asks approval for, so its coordinator started no worker: Omnigent did not know the name Vibe gives the tool and refused without asking. Policies and the user now decide, and the tools native sessions run without a prompt run without one |
 
 When a version bump no longer fits a patch, `task patches` fails on the bump's pull request: rebase
 the patch on the new release, or delete it if that release fixed the bug.

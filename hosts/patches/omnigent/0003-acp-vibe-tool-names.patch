@@ -1,0 +1,120 @@
+Let Vibe use the Omnigent tools it asks approval for.
+
+Vibe asks before it calls an MCP tool, and its request holds only the call's id. Omnigent (0.27.0)
+then looks the call up in what Vibe announced: kind `other`, and the name
+`mcp_omnigent.sys_session_send` in `_meta.tool_name`. It reads neither that field nor that form of
+the name, so it cannot tell which tool is meant and refuses, without asking a policy or the user.
+A coordinator on Vibe can then start no worker, and a worker loses the tools it was given.
+
+This patch reads the name Vibe gives an MCP tool and knows its form for a tool of the Omnigent
+bridge. Policies then judge the call under the tool's own name, and the user is asked. The tools
+that Claude Code and Codex sessions run without a prompt (omnigent/native/unprompted_tools.py, such
+as reading a session) run without one here too, after the policies had their say. A tool of another
+MCP server, or one Omnigent does not serve, is refused as before. hosts/setup.sh applies it after
+installing omnigent. The fleet carries it itself; it is not filed with Omnigent.
+
+diff --git a/omnigent/inner/acp_executor.py b/omnigent/inner/acp_executor.py
+--- a/omnigent/inner/acp_executor.py
++++ b/omnigent/inner/acp_executor.py
+@@ -89,6 +89,7 @@
+ )
+ from omnigent.inner.os_env import OSEnvironment, create_os_environment
+ from omnigent.native.native_policy_hook import decode_json_object_arguments
++from omnigent.native.unprompted_tools import UNPROMPTED_OMNIGENT_TOOLS
+ from omnigent.policies.builtins._shell import SHELL_TOOLS
+ from omnigent.policies.builtins.safety import NATIVE_WRITE_TOOLS, apply_patch_targets
+ from omnigent.process_logging import current_process_log_path, display_log_path
+@@ -230,6 +231,17 @@
+ )
+ 
+ 
++# Vibe names an MCP tool ``mcp_<server>.<tool>``, in ``_meta.tool_name``. Its own tools have
++# plain names there; those keep resolving by their kind.
++_VIBE_MCP_TOOL_NAME = re.compile(r"mcp_[A-Za-z0-9_$]+\.[^.\s]+")
++
++
++def _vibe_mcp_tool_name(meta: object) -> str:
++    """The MCP tool Vibe names in a call's ``_meta``, or ``""``."""
++    name = meta.get("tool_name") if isinstance(meta, dict) else None
++    return name if isinstance(name, str) and _VIBE_MCP_TOOL_NAME.fullmatch(name) else ""
++
++
+ def _machine_tool_candidates(tool_call: _AcpJsonObject) -> list[str]:
+     """Extract machine names supplied in harness metadata, never raw arguments."""
+     meta = tool_call.get("_meta")
+@@ -242,6 +254,8 @@
+         )
+         if isinstance(meta_tool, str) and meta_tool:
+             candidates.append(meta_tool)
++    if vibe_tool := _vibe_mcp_tool_name(meta):
++        candidates.append(vibe_tool)
+     return candidates
+ 
+ 
+@@ -1579,6 +1593,7 @@
+             for server in servers:
+                 for alias in (
+                     f"mcp_{server}_{tool}",
++                    f"mcp_{server}.{tool}",
+                     f"mcp__{server}__{tool}",
+                     f"{server}__{tool}",
+                 ):
+@@ -1847,6 +1862,22 @@
+         cached = self._tool_names.get(call_id) if call_id else None
+         return cached if cached else canonical
+ 
++    def _runs_unprompted(self, params: _AcpJsonObject, tool_name: str) -> bool:
++        """Whether this is a tool of Omnigent's that native sessions run without a prompt.
++
++        The same list Claude Code and Codex sessions get, for a call the agent announced as
++        that tool of the Omnigent bridge and as no shell or file action. Policies have judged
++        the call before this, and the relay asks them again when the tool runs.
++        """
++        call_id = (params.get("toolCall") or {}).get("toolCallId")
++        if not isinstance(call_id, str) or self._tool_kinds.get(call_id) != "other":
++            return False
++        machine = self._tool_machines.get(call_id, "")
++        return (
++            self._bridge_tool_names.get(machine) == tool_name
++            and tool_name in UNPROMPTED_OMNIGENT_TOOLS
++        )
++
+     @property
+     def _bypass_permissions(self) -> bool:
+         """Whether the user opted out of approval cards for this agent.
+@@ -1962,6 +1993,7 @@
+             self._elicitation_handler is not None or self._elicitation_choice_handler is not None
+         )
+ 
++        judged = policy_eval is not None
+         if policy_eval is not None:
+             action: str | None
+             try:
+@@ -1973,6 +2005,7 @@
+             except Exception as exc:  # noqa: BLE001 — fail open to elicitation
+                 logger.warning("acp TOOL_CALL policy eval failed for %s: %s", tool_name, exc)
+                 action = None
++                judged = False
+             if action == "POLICY_ACTION_DENY":
+                 logger.info("acp permission denied by policy: tool=%s", tool_name)
+                 return False, None
+@@ -1986,6 +2019,9 @@
+                 return await self._ask_user(display_name, tool_input, params)
+             # ALLOW / UNSPECIFIED / unknown → fall through to elicitation.
+ 
++        if judged and self._runs_unprompted(params, tool_name):
++            logger.info("acp permission allowed (Omnigent's own tool): tool=%s", tool_name)
++            return True, None
+         if can_ask and not self._bypass_permissions:
+             return await self._ask_user(display_name, tool_input, params)
+         if can_ask:
+@@ -2223,7 +2259,8 @@
+                 (inner.get("toolName", "") if isinstance(inner, dict) else "")
+                 or goose.get("toolName", "")
+             )
+-        candidates = {c for c in (name, update_name, raw_tool, meta_tool) if c}
++        vibe_tool = _vibe_mcp_tool_name(meta)
++        candidates = {c for c in (name, update_name, raw_tool, meta_tool, vibe_tool) if c}
+         return not self._bridge_tool_aliases.isdisjoint(candidates)
+ 
+     def _reset_session_state(self) -> None:

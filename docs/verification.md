@@ -62,7 +62,7 @@ For each profile, one small task on a public test repository, delegated by a `fl
 | `*-research`, `*-critique` | fetch a public page; a write attempt fails |
 | `*-implement` | patch inside the task's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
 | `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
-| `vibe-*` | answers straight from Mistral on the account `vibe-acp --accounts` names, and that plan's usage moves; with one plan spent, the next session starts on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
+| `vibe-*` | answers straight from Mistral on the account `vibe-acp --accounts` names, and that plan's usage moves (both plans, desktop, 2026-12-29); with one plan spent, the next session starts on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
 | `supervisor-vibe` | starts a worker with `sys_session_send` and reads its result; asks before a shell command |
 | `pi-*` | answers; the gateway's spend for its credential stays 0 |
 | `pi-*` | the worker's PATH names the pinned toolchains: `go version` in a session prints the pinned Go |
@@ -92,10 +92,9 @@ meter again. List the model only when the meter did not move.
 
 ## Known gaps
 
-- Mistral counted a plan's key as the plan in the Vibe CLI (2026-12-29). Check with a first session
-  that it counts `vibe-acp` the same way.
-- `fleet-supervisor-vibe` has not run a delegation yet: check that it starts a worker with
-  `sys_session_send`, reads its result and asks before a shell command.
+- `fleet-supervisor-vibe` has not finished a delegation yet: with the patch
+  `0003-acp-vibe-tool-names` on the host, check that `sys_session_send` shows a card, that the worker
+  starts when it is allowed, and that a shell command asks.
 
 - Check in phase 3 that a `*-implement` session installs one package each from npm, PyPI, Go,
   Cargo, RubyGems and Maven Central, straight from the public registries.

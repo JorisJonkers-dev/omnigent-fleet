@@ -92,6 +92,7 @@ run() {
   out=$(HOME="$work/home" PATH="$work/bin:$PATH" "$sh_bin" "$bootstrap" "$@" 2>&1) || rc=$?
 }
 
+mkdir -p "$work/home"
 printf 'bootstrap.sh\n'
 stubs "$work/bin"
 GH_AUTH_OK=yes
@@ -152,6 +153,25 @@ rm -rf "$private"
 run --role desktop
 holds_line "sh $fleet/hosts/setup.sh --inventory $private/inventory.yaml --role desktop" "$CALLS" \
   "hands the setup the default inventory and the caller's flags"
+
+# git runs in your home, not in the folder the caller stands in, which may be one you cannot read;
+# the setup gets the caller's folder back.
+printf '%s\n' '#!/bin/sh' "pwd >>'$work/git.pwd'" >"$work/bin/git"
+printf '%s\n' '#!/bin/sh' "pwd >>'$work/sh.pwd'" >"$work/bin/sh"
+mkdir -p "$private/.git" "$work/elsewhere"
+(cd "$work/elsewhere" && run --role desktop)
+if [ "$(sort -u "$work/git.pwd")" = "$work/home" ]; then
+  printf 'ok   runs git in your home folder\n'
+else
+  printf 'FAIL runs git in %s\n' "$(sort -u "$work/git.pwd")" >&2
+  failed=$((failed + 1))
+fi
+if [ "$(cat "$work/sh.pwd")" = "$work/elsewhere" ]; then
+  printf 'ok   runs the setup in the folder the caller stands in\n'
+else
+  printf 'FAIL runs the setup in %s\n' "$(cat "$work/sh.pwd")" >&2
+  failed=$((failed + 1))
+fi
 
 # The setup knows the flag a bootstrap caller may pass through: its help mentions it.
 if sh "$root/hosts/setup.sh" --help | grep -F -- "--no-agent-kit" >/dev/null; then

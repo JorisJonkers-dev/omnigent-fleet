@@ -29,6 +29,11 @@ pull() {
 command -v git >/dev/null 2>&1 || fail "git is not installed; install it and run this again"
 [ -n "${HOME:-}" ] || fail "HOME is not set; run this as yourself"
 
+# A folder you may not read (after `sudo su`, the other account's) stops git and gh; the caller's
+# own folder is the setup's again below, for a relative --inventory.
+started=$PWD
+cd "$HOME" || fail "your home folder $HOME cannot be opened"
+
 dir="$HOME/Projects/JorisJonkers-dev"
 fleet="$dir/omnigent-fleet"
 private="$dir/omnigent-fleet-private"
@@ -74,6 +79,7 @@ fi
 # CI run, a job with no controlling terminal), it runs with the stdin it has and fails at its
 # first ask; there is nothing to hand it. Its status is this script's.
 printf 'bootstrap.sh: running %s\n' "$fleet/hosts/setup.sh"
+cd "$started" 2>/dev/null || true
 if [ -t 0 ] || ! (: </dev/tty) 2>/dev/null; then
   sh "$fleet/hosts/setup.sh" "$@"
 else

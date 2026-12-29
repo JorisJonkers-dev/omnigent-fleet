@@ -66,6 +66,9 @@ done
 [ -n "$role" ] && [ -n "$inventory" ] || { echo "usage: setup.sh --role laptop|desktop --inventory PATH [--ref BRANCH] [--check] [--migrate] [--no-agent-kit]" >&2; exit 2; }
 case $inventory in /*) ;; *) inventory="$PWD/$inventory" ;; esac
 [ -f "$inventory" ] || { echo "setup.sh: no inventory at $inventory" >&2; exit 2; }
+# Not the folder this was started in: after `sudo su` that is still the other account's, where git
+# and agent-kit's setup fail on files you may not read.
+cd "$HOME"
 server=$(sed -n 's/^server:[[:space:]]*//p' "$inventory" | head -n1)
 [ -n "$server" ] || { echo "setup.sh: the inventory names no server" >&2; exit 2; }
 os=$(uname -s)
@@ -688,7 +691,11 @@ done
 # The coordinator commits as you: you review and are the author of record.
 for key in user.name user.email; do
   want=$(git config --global "$key" || true)
-  if [ "$(as_worker git config --global "$key" 2>/dev/null || true)" = "$want" ]; then
+  have=$(as_worker git config --global "$key" 2>/dev/null || true)
+  if [ -z "$want$have" ]; then
+    miss "git $key is not set" "git config --global $key '...' in your own account, then run this again"
+  elif [ -z "$want" ] || [ "$have" = "$want" ]; then
+    # Yours is unset or unreadable: the worker keeps the one it has.
     ok "git $key"
   elif [ "$check" = true ]; then
     would "set git $key"
