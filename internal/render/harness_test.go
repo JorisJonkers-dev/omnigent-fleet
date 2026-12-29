@@ -75,6 +75,18 @@ func TestEveryAccountOfAVibeConfigHasEachModelUnderItsOwnName(t *testing.T) {
 	}
 }
 
+func TestAModelThinksAsHardAsItsRouteSaysOnEveryAccount(t *testing.T) {
+	cfg := string(VibeConfig(fixturePolicy(t)))
+	for _, account := range []string{"one", "two", "api"} {
+		if want := "alias = \"" + account + "/gamma-code\"\nthinking = \"max\"\n"; !strings.Contains(cfg, want) {
+			t.Errorf("vibe config lacks %q:\n%s", want, cfg)
+		}
+	}
+	if n := strings.Count(cfg, "thinking = "); n != 3 {
+		t.Errorf("%d models with a thinking level, want the route's one for each of its 3 accounts:\n%s", n, cfg)
+	}
+}
+
 func TestARouteWithoutADefaultNamesNoActiveModel(t *testing.T) {
 	p := fixturePolicy(t)
 	vibe, _ := p.Route("acp-plan")

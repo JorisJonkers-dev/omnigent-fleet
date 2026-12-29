@@ -39,6 +39,7 @@ routes:
         - {id: two, endpoint: plan, credential: TWO_KEY}
         - {id: api, endpoint: gateway, credential: ACP_KEY, model_prefix: api/}
       model_ids: {gamma-code: gamma-code-0711}
+      thinking: {gamma-code: max}
     models: [acme-cli/alpha-pro, acme-cli/beta-7b, acme-cli/gamma-mid, acme-cli/gamma-code]
     default_model: acme-cli/alpha-pro
     data_scope: any

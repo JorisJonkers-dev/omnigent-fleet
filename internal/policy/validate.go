@@ -21,7 +21,7 @@ func (f Finding) String() string {
 
 // vocabulary is the set of values each enumerated field may take.
 type vocabulary struct {
-	pricings, statuses, scopes, claims, accesses, networks, roles, harnesses, efforts []string
+	pricings, statuses, scopes, claims, accesses, networks, roles, harnesses, efforts, thinking []string
 	// costlessPrefixes are the gateway prefixes that never bill: the free pool and the private
 	// local server.
 	costlessPrefixes []string
@@ -38,6 +38,7 @@ func vocab() vocabulary {
 		roles:            []string{"desktop", "laptop", "managed"},
 		harnesses:        []string{"claude-native", "pi", "opencode-native"},
 		efforts:          []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"},
+		thinking:         []string{"off", "low", "medium", "high", "xhigh", "max"},
 		costlessPrefixes: []string{"free/", "local/"},
 	}
 }
@@ -186,9 +187,26 @@ func checkAccounts(p Policy, r Route, where string, add adder) {
 			add(where, "account %q: an account on the gateway, and no other, has a model prefix", a.ID)
 		}
 	}
+	checkModelSettings(r, where, add)
+}
+
+// checkModelSettings checks what a native route says about single models: each is one of its own,
+// and its thinking level is one Vibe knows.
+func checkModelSettings(r Route, where string, add adder) {
+	unknown := func(id string) bool {
+		return !slices.ContainsFunc(r.Models, func(m string) bool { return m[strings.LastIndex(m, "/")+1:] == id })
+	}
 	for _, id := range slices.Sorted(maps.Keys(r.Native.ModelIDs)) {
-		if !slices.ContainsFunc(r.Models, func(m string) bool { return m[strings.LastIndex(m, "/")+1:] == id }) {
+		if unknown(id) {
 			add(where, "model_ids names %q, which is not one of its models", id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(r.Native.Thinking)) {
+		if unknown(id) {
+			add(where, "thinking names %q, which is not one of its models", id)
+		}
+		if level := r.Native.Thinking[id]; !slices.Contains(vocab().thinking, level) {
+			add(where, "thinking %q of %s is no level Vibe knows", level, id)
 		}
 	}
 }

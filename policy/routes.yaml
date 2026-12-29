@@ -77,6 +77,10 @@ routes:
         glm-5.3: zai-glm-5-3
         glm-5.3-flash: zai-glm-5-3-flash
         deepseek-v4.1-flash: deepseek-v4-1-flash-1017
+      # How hard a model thinks. One without a level runs on its lowest. Mistral 5 Flash knows low,
+      # high and max.
+      thinking:
+        mistral-5-flash: max
     # Kept: Vibe's config.toml (`harness-config vibe`) declares one alias per model, and Vibe has no
     # listing to read at render time. `resolve` offers these as the route's models too. The same
     # models are there per account, as vibe-study/<id>, vibe-personal/<id> and vibe-api/<id>.
@@ -89,7 +93,8 @@ routes:
       - vibe/glm-5.3
       - vibe/glm-5.3-flash
       - vibe/deepseek-v4.1-flash
-    default_model: vibe/mistral-vibe-cli-with-tools
+    # What the coordinator starts on. A worker gets its model with each task.
+    default_model: vibe/mistral-5-flash
     data_scope: any
     status: unverified
     legacy: { harness: vibe, selection: "model-gateway step vibe-plan (accounts vibe-study, then vibe)" }

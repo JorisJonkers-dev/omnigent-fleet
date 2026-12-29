@@ -62,6 +62,9 @@ func VibeConfig(p policy.Policy) []byte {
 			for _, m := range r.Models {
 				id := m[strings.LastIndex(m, "/")+1:]
 				fmt.Fprintf(&models, "\n[[models]]\nname = %q\nprovider = %q\nalias = %q\n", accountModel(r, a, id), a.ID, a.ID+"/"+id)
+				if level := r.Native.Thinking[id]; level != "" {
+					fmt.Fprintf(&models, "thinking = %q\n", level)
+				}
 			}
 		}
 	}

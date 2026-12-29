@@ -263,6 +263,11 @@ tell, the account is tried. The choice holds for the session: when a plan runs o
 ends with Vibe's usage limit and the next session starts on the next account. A model named by its
 account, such as `vibe-personal/glm-5.3-flash`, runs on that account whatever the launcher chose.
 
+The route's `default_model` is what the coordinator starts on, and what plain Vibe from the web UI
+does: Mistral 5 Flash. `thinking` sets how hard a model thinks wherever it runs, a worker included;
+a model without a level there runs on its lowest. Omnigent offers no model choice for Vibe before a
+session starts. After the first answer the session's model picker lists every model.
+
 ### Model lists
 
 Policy does not hard-code the models of a gateway route. A gateway route declares no `models` and
