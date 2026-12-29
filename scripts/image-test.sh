@@ -57,5 +57,6 @@ docker exec "$name" python -c '
 from omnigent.harness_plugins import harness_catalog
 rows = {row["id"]: row["label"] for row in harness_catalog()}
 raise SystemExit(0 if rows.get("acp:vibe") == "Vibe" else f"no Vibe among the harnesses: {rows}")' ||
-  { echo "the server does not list Vibe; see server/config.yaml" >&2; exit 1; }
+  { echo "the server does not list Vibe; see server/config.yaml, and whether it can read it:" >&2
+    docker exec "$name" ls -la /etc/omnigent >&2 || true; exit 1; }
 echo "image $image: /health answers, lists Vibe, runs as uid 10001 on a read-only root"
