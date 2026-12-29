@@ -1,7 +1,8 @@
 #!/bin/sh
 # The image test: the server starts as deploy-kit runs it (unprivileged, read-only root
 # filesystem, only /tmp and /data writable, no capabilities), reaches Postgres through the same
-# DATABASE_URL and PG* variables deploy/env/omnigent/base.env gives it, and answers /health.
+# DATABASE_URL and PG* variables deploy/env/omnigent/base.env gives it, answers /health, and lists
+# Vibe among its harnesses (server/config.yaml).
 #
 #   sh scripts/image-test.sh IMAGE
 set -eu
@@ -52,4 +53,10 @@ done
 
 running=$(docker exec "$name" id -u)
 [ "$running" = 10001 ] || { echo "the server runs as uid $running" >&2; exit 1; }
-echo "image $image: /health answers, runs as uid 10001 on a read-only root"
+docker exec "$name" python -c '
+from omnigent.harness_plugins import harness_catalog
+rows = {row["id"]: row["label"] for row in harness_catalog()}
+raise SystemExit(0 if rows.get("acp:vibe") == "Vibe" else f"no Vibe among the harnesses: {rows}")' ||
+  { echo "the server does not list Vibe; see server/config.yaml, and whether it can read it:" >&2
+    docker exec "$name" ls -la /etc/omnigent >&2 || true; exit 1; }
+echo "image $image: /health answers, lists Vibe, runs as uid 10001 on a read-only root"

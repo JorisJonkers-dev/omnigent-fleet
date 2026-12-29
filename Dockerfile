@@ -8,8 +8,14 @@ FROM ghcr.io/omnigent-ai/omnigent-server-kubernetes:v0.27.0@sha256:c95254514012d
 # group-owned by the pod's fsGroup at mount; the directory here is for a run without a volume.
 RUN groupadd --system --gid 10001 omnigent \
  && useradd --system --uid 10001 --gid 10001 --home-dir /tmp --shell /usr/sbin/nologin omnigent \
- && mkdir -p /data/artifacts \
+ && mkdir -p /data/artifacts /etc/omnigent \
  && chown -R 10001:10001 /data
+
+# What the server lists beside its built-in harnesses. The folder is made above: one that COPY makes
+# gets the file's mode, and the server cannot open it. It is read-only at run time, as the server
+# only reads it; its state is in /data and the database.
+COPY --chmod=0644 server/config.yaml /etc/omnigent/config.yaml
+ENV OMNIGENT_CONFIG_HOME=/etc/omnigent
 
 # By number, so the images lock records the uid and gid.
 USER 10001:10001
