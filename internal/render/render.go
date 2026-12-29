@@ -172,8 +172,9 @@ func bundleConfig(pr policy.Profile, routes []policy.Route, workers []string) []
 	executor := map[string]any{"harness": routes[0].Harness}
 	// A worker runs without asking: the OS sandbox is its boundary, and nobody watches a worker
 	// to answer. An ACP agent (Vibe) asks Omnigent before each tool; bypassPermissions answers
-	// yes when no policy has an opinion, and a policy DENY or ASK still holds.
-	if strings.HasPrefix(routes[0].Harness, "acp:") {
+	// yes when no policy has an opinion, and a policy DENY or ASK still holds. A coordinator has no
+	// sandbox and does have someone watching, so it asks.
+	if strings.HasPrefix(routes[0].Harness, "acp:") && !pr.Integration {
 		executor["permission_mode"] = "bypassPermissions"
 	}
 	doc := map[string]any{

@@ -33,6 +33,15 @@ profiles:
       # from the owner's by hosts/setup.sh --migrate) are used as they are.
       inherit_native_profile: true
     integration: true
+  - id: supervisor-vibe
+    description: The coordinator on Vibe. Plans, delegates, integrates and reviews, as the supervisor does on Claude Code.
+    routes: [vibe]
+    access: write-assigned
+    network: web
+    tools:
+      # The worker's skills and its CLAUDE.md, which Vibe's launcher and config hand to it.
+      inherit_native_profile: true
+    integration: true
 
 roles:
   - id: scout

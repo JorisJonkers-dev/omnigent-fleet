@@ -72,6 +72,14 @@ func TestAProfileMayCarryRoutesOfDifferentPricingAndDataScope(t *testing.T) {
 	}
 }
 
+func TestACoordinatorMayRunOnAnACPClient(t *testing.T) {
+	p, inv := base()
+	p.Profiles.Profiles[1].Integration = true
+	if f := Validate(p, &inv); len(f) != 0 {
+		t.Fatalf("findings: %v", f)
+	}
+}
+
 func TestAGatewayRouteNeedsNoModelsBecauseTheGatewayListsThem(t *testing.T) {
 	p, inv := base()
 	p.Routes.Routes[0].Status, p.Routes.Routes[0].Models = "enabled", nil
@@ -109,6 +117,26 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a Vibe route without a launcher", func(p *Policy, _ *Inventory) {
 			p.Routes.Routes[4].Harness, p.Routes.Routes[4].Native.Launcher = "acp:vibe", ""
 		}, "names no launcher"},
+		{"a plan behind the gateway", func(p *Policy, _ *Inventory) { p.Routes.Routes[4].Native.Endpoint = "gateway" }, "billed as API use"},
+		{"a Vibe route without an account", func(p *Policy, _ *Inventory) { p.Routes.Routes[4].Harness = "acp:vibe" }, "names no account"},
+		{"an account without an id", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Native.Accounts = []Account{{Endpoint: "claude", Credential: "C"}}
+		}, "names no id"},
+		{"an account without a credential", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Native.Accounts = []Account{{ID: "a", Endpoint: "claude"}}
+		}, "or no credential"},
+		{"an account on an undeclared endpoint", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Native.Accounts = []Account{{ID: "a", Endpoint: "nope", Credential: "C"}}
+		}, `endpoint "nope" is not declared`},
+		{"a gateway account without a model prefix", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Native.Accounts = []Account{{ID: "a", Endpoint: "gateway", Credential: "C"}}
+		}, "has a model prefix"},
+		{"a plan's account with a model prefix", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Native.Accounts = []Account{{ID: "a", Endpoint: "claude", Credential: "C", ModelPrefix: "x/"}}
+		}, "has a model prefix"},
+		{"a model id for a model the route lacks", func(p *Policy, _ *Inventory) {
+			p.Routes.Routes[4].Models, p.Routes.Routes[4].Native.ModelIDs = []string{"c/m"}, map[string]string{"m": "m-1", "z": "z-1"}
+		}, `model_ids names "z"`},
 		{"a Zen model not named free", func(p *Policy, _ *Inventory) { p.Routes.Routes[3].Models = []string{"x"} }, "is not a -free id"},
 		{"a gateway route without its block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Gateway = nil }, "a gateway route has"},
 		{"a gateway route with a native block", func(p *Policy, _ *Inventory) { p.Routes.Routes[0].Native = &Native{} }, "a gateway route has"},
@@ -138,8 +166,8 @@ func TestEachBrokenRuleIsReported(t *testing.T) {
 		{"a profile on an unknown route", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Routes = []string{"paid", "gone"} }, "unknown route"},
 		{"a profile mixing harness", func(p *Policy, _ *Inventory) { p.Routes.Routes[1].Harness = "acp:x" }, "is on harness"},
 		{"a worker that writes with the open web", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[1].Network = "web" }, "write access with the open web"},
-		{"an integrating worker", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Integration = true }, "only the coordinator"},
-		{"a coordinator that does not integrate", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[2].Integration = false }, "only the coordinator"},
+		{"an integrating worker", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[0].Integration = true }, "only a coordinator integrates"},
+		{"a coordinator that does not integrate", func(p *Policy, _ *Inventory) { p.Profiles.Profiles[2].Integration = false }, "is a coordinator"},
 		{"a duplicate inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts = append(inv.Hosts, inv.Hosts[0]) }, "duplicate host role"},
 		{"an unknown inventory role", func(_ *Policy, inv *Inventory) { inv.Hosts[0].Role = "server" }, "unknown host role"},
 		{"a managed host outside a pod", func(_ *Policy, inv *Inventory) { inv.Hosts[2].Sandbox = "linux_bwrap" }, "runs in a pod"},

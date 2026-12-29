@@ -33,6 +33,12 @@ func find(files []File, path string) string {
 	return ""
 }
 
+// coordinatorConfig reports whether a path is a coordinator's own config.yaml: the only ones that run
+// unconfined. The workers under a coordinator's agents/ are workers.
+func coordinatorConfig(path string) bool {
+	return path == "bundles/supervisor/config.yaml" || path == "bundles/supervisor-acp/config.yaml"
+}
+
 func TestTheSupervisorBundleShipsTheCoordinatorSkill(t *testing.T) {
 	files, err := Bundles(fixturePolicy(t), fixtureRoot)
 	if err != nil {
@@ -106,7 +112,7 @@ func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
 	p := fixturePolicy(t)
 	files, _ := Bundles(p, fixtureRoot)
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+		if !strings.HasSuffix(f.Path, "config.yaml") || coordinatorConfig(f.Path) {
 			continue
 		}
 		cfg := string(f.Body)
@@ -119,7 +125,7 @@ func TestEveryWorkerHasOpenNetworkAndNoEgressRules(t *testing.T) {
 func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+		if !strings.HasSuffix(f.Path, "config.yaml") || coordinatorConfig(f.Path) {
 			continue
 		}
 		if cfg := string(f.Body); !strings.Contains(cfg, "cwd_allow_hidden:\n            - .venv\n            - .bin\n            - .mise\n") {
@@ -131,7 +137,7 @@ func TestEveryWorkerCanStartTheNpmClients(t *testing.T) {
 func TestEveryWorkerSeesItsRepositorysGitAndCI(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+		if !strings.HasSuffix(f.Path, "config.yaml") || coordinatorConfig(f.Path) {
 			continue
 		}
 		cfg := string(f.Body)
@@ -156,7 +162,7 @@ func TestNoWorkerSeesACredentialFile(t *testing.T) {
 func TestEveryWorkerSandboxKeepsNixLd(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+		if !strings.HasSuffix(f.Path, "config.yaml") || coordinatorConfig(f.Path) {
 			continue
 		}
 		if cfg := string(f.Body); !strings.Contains(cfg, "env_passthrough:\n            - NIX_LD\n            - NIX_LD_LIBRARY_PATH\n") {
@@ -168,7 +174,7 @@ func TestEveryWorkerSandboxKeepsNixLd(t *testing.T) {
 func TestEveryWorkerSandboxKeepsTheHostsCargoLimits(t *testing.T) {
 	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "config.yaml") || strings.HasPrefix(f.Path, "bundles/supervisor/config.yaml") {
+		if !strings.HasSuffix(f.Path, "config.yaml") || coordinatorConfig(f.Path) {
 			continue
 		}
 		if cfg := string(f.Body); !strings.Contains(cfg, "            - CARGO_BUILD_JOBS\n            - CARGO_PROFILE_DEV_DEBUG\n            - CARGO_PROFILE_TEST_DEBUG\n") {
@@ -505,6 +511,25 @@ func TestTheCoordinatorSpawnsWorkersAndKeepsItsOwnClaudeHome(t *testing.T) {
 	}
 	if worker := find(files, "bundles/pi-implement/config.yaml"); strings.Contains(worker, "spawn") || strings.Contains(worker, "type: none") {
 		t.Errorf("a worker spawns or runs unconfined:\n%s", worker)
+	}
+}
+
+func TestACoordinatorOnAnACPClientIsTheCoordinatorOnAnotherHarness(t *testing.T) {
+	files, _ := Bundles(fixturePolicy(t), fixtureRoot)
+	cfg := find(files, "bundles/supervisor-acp/config.yaml")
+	for _, want := range []string{"harness: acp:vibe", "spawn: true", "type: none", "        - vibe-critique\n"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config lacks %q:\n%s", want, cfg)
+		}
+	}
+	// It is unconfined, so the person in its session answers for each tool.
+	if strings.Contains(cfg, "permission_mode") {
+		t.Errorf("an unconfined coordinator runs tools without asking:\n%s", cfg)
+	}
+	for _, path := range []string{"skills/fleet-routing/SKILL.md", "agents/vibe-critique/config.yaml", "agents/pi-implement/" + SubAgentInstructions} {
+		if find(files, "bundles/supervisor-acp/"+path) != find(files, "bundles/supervisor/"+path) {
+			t.Errorf("%s differs from the other coordinator's", path)
+		}
 	}
 }
 

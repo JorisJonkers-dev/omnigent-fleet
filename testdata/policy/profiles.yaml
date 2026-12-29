@@ -8,6 +8,14 @@ profiles:
     tools:
       inherit_native_profile: true
     integration: true
+  - id: supervisor-acp
+    description: The coordinator on an ACP client.
+    routes: [acp-plan]
+    access: write-assigned
+    network: web
+    tools:
+      inherit_native_profile: true
+    integration: true
 
 roles:
   - id: scout

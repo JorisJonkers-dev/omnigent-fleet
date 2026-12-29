@@ -1,5 +1,8 @@
 # One `vibe/` and one `vibe-api/` pool (litellm)
 
+> Mistral bills a Vibe key that comes through the gateway as API use, so the fleet's Vibe uses the
+> plans directly ([routes.md](../routes.md)) and takes these pools last, for the API allowance.
+
 Today `vibe/*` serves only the personal plan and `vibe-api/*` only the personal API account; the
 Study accounts have their own prefixes, and the client chooses between them. The fleet names one
 route each, so the gateway should do the choosing.

@@ -62,7 +62,8 @@ For each profile, one small task on a public test repository, delegated by a `fl
 | `*-research`, `*-critique` | fetch a public page; a write attempt fails |
 | `*-implement` | patch inside the task's paths; the named check passes; a package install goes through the proxy; a fetch of another web host is denied |
 | `*-implement` on each harness | runs `go build`, `cargo build`, `npm ci` and `uv sync` in a sample repository: each cache is written inside the session's own home (not the account's real home), and a second session does not see the first one's cache |
-| `vibe-*` | answers through `litellm-vibe-cli`; with one plan spent, the next job lands on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
+| `vibe-*` | answers straight from Mistral on the account `vibe-acp --accounts` names, and that plan's usage moves; with one plan spent, the next session starts on the other. `vibe-research` and `vibe-critique`: Vibe has web tools over ACP |
+| `supervisor-vibe` | starts a worker with `sys_session_send` and reads its result; asks before a shell command |
 | `pi-*` | answers; the gateway's spend for its credential stays 0 |
 | `pi-*` | the worker's PATH names the pinned toolchains: `go version` in a session prints the pinned Go |
 | An OpenCode session on OpenCode 2.4.x | starts with `OMNIGENT_OPENCODE_SKIP_VERSION_CHECK=1`; one tool call and one answer complete over the 2.0.x `/api/*` protocol |
@@ -91,9 +92,10 @@ meter again. List the model only when the meter did not move.
 
 ## Known gaps
 
-- `vibe-acp` must see `LITELLM_VIBE_CLI_KEY` inside an Omnigent session, and must accept the
-  bundle's model `litellm-vibe-cli/<id>` over ACP. agent-kit's shell setup exports the key; the
-  host service's environment is what `omnigent host enable` captured. Check in phase 3.
+- Mistral counted a plan's key as the plan in the Vibe CLI (2026-12-29). Check with a first session
+  that it counts `vibe-acp` the same way.
+- `fleet-supervisor-vibe` has not run a delegation yet: check that it starts a worker with
+  `sys_session_send`, reads its result and asks before a shell command.
 
 - Check in phase 3 that a `*-implement` session installs one package each from npm, PyPI, Go,
   Cargo, RubyGems and Maven Central, straight from the public registries.

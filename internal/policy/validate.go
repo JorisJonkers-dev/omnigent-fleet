@@ -153,12 +153,42 @@ func checkNative(p Policy, r Route, where string, add adder) {
 	if (r.Harness == "claude-native" || strings.HasPrefix(r.Harness, "acp:")) && r.Native.Launcher == "" {
 		add(where, "names no launcher, so nothing picks its account")
 	}
+	checkAccounts(p, r, where, add)
 	// A Zen free model is named free by OpenCode itself: Zen bills every other id.
 	if r.Native.Provider == "opencode" {
 		for _, m := range r.Models {
 			if !strings.HasSuffix(m, "-free") {
 				add(where, "Zen model %q is not a -free id", m)
 			}
+		}
+	}
+}
+
+// checkAccounts checks the accounts a native client's launcher spends. A plan's key works as the
+// plan only from the plan's own client: Mistral bills a Vibe key that comes through the gateway as
+// API use. So the route itself never runs on the gateway; only an account with a model prefix, an
+// API allowance, does.
+func checkAccounts(p Policy, r Route, where string, add adder) {
+	if r.Native.Endpoint == "gateway" {
+		add(where, "a native route runs on its client's own endpoint: through the gateway its plan is billed as API use")
+	}
+	if strings.HasPrefix(r.Harness, "acp:") && len(r.Native.Accounts) == 0 {
+		add(where, "names no account, so its launcher has no key to start on")
+	}
+	for _, a := range r.Native.Accounts {
+		if a.ID == "" || a.Credential == "" {
+			add(where, "account %q names no id or no credential", a.ID)
+		}
+		if _, ok := p.Routes.Endpoints[a.Endpoint]; !ok {
+			add(where, "account %q: endpoint %q is not declared", a.ID, a.Endpoint)
+		}
+		if (a.Endpoint == "gateway") != (a.ModelPrefix != "") {
+			add(where, "account %q: an account on the gateway, and no other, has a model prefix", a.ID)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(r.Native.ModelIDs)) {
+		if !slices.ContainsFunc(r.Models, func(m string) bool { return m[strings.LastIndex(m, "/")+1:] == id }) {
+			add(where, "model_ids names %q, which is not one of its models", id)
 		}
 	}
 }
@@ -212,8 +242,14 @@ func checkProfile(p Policy, pr Profile, seen map[string]bool, add adder) {
 		add(where, "write access with the open web: a worker that can write and reach any host can be steered by one page")
 	}
 	first := checkProfileRoutes(p, pr, where, add)
-	if pr.Integration != (first.Harness == "claude-native") {
-		add(where, "only the coordinator's claude-native profile integrates, and it always does")
+	// A coordinator runs on Claude Code, or on an ACP client, which gets Omnigent's session tools too.
+	// Claude Code runs nothing else in the fleet; an ACP client also runs workers.
+	claude := first.Harness == "claude-native"
+	if claude && !pr.Integration {
+		add(where, "a claude-native profile is a coordinator, so it integrates")
+	}
+	if pr.Integration && !claude && !strings.HasPrefix(first.Harness, "acp:") {
+		add(where, "only a coordinator integrates, and it runs on claude-native or an ACP client")
 	}
 }
 
