@@ -246,7 +246,8 @@ Claude Code's plugins. Two things differ:
 
 - It asks. A Vibe worker runs its tools without asking because its sandbox confines it. The
   coordinator has no sandbox, so each tool Vibe wants approved shows as a card in the session. Vibe
-  can remember an answer for the session.
+  can remember an answer for the session. Starting a worker asks too. The Omnigent tools that Claude
+  Code and Codex sessions run without a prompt, such as reading a worker's answer, do not ask.
 - A critique of its own work names the vendor of the model it ran (`--writer-vendor mistral`), so the
   critic runs on another one.
 
