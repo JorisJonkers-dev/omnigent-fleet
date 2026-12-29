@@ -45,7 +45,6 @@ func TestAWorkersVibeConfigHasOneProviderPerAccountInTheOrderTheyAreSpent(t *tes
 	cfg := string(VibeConfig(fixturePolicy(t)))
 	last := -1
 	for _, want := range []string{
-		`skill_paths = ["~/.claude/skills"]`,
 		`active_model = "acme-cli/alpha-pro"`,
 		"name = \"one\"\napi_base = \"https://plan.example/v1\"\napi_key_env_var = \"ONE_KEY\"\napi_style = \"openai\"\nbackend = \"mistral\"\n",
 		"name = \"two\"\napi_base = \"https://plan.example/v1\"\napi_key_env_var = \"TWO_KEY\"\napi_style = \"openai\"\nbackend = \"mistral\"\n",
@@ -56,6 +55,16 @@ func TestAWorkersVibeConfigHasOneProviderPerAccountInTheOrderTheyAreSpent(t *tes
 			t.Errorf("vibe config lacks %q, or has it out of order:\n%s", want, cfg)
 		}
 		last = at
+	}
+}
+
+func TestAWorkersVibeConfigNamesNoFolderOutsideTheSession(t *testing.T) {
+	cfg := string(VibeConfig(fixturePolicy(t)))
+	// A worker's sandbox denies the account's own folders, and Vibe fails a session on a denied
+	// skill path instead of skipping it: the config names none. The launcher links the account's
+	// skills into the session's Vibe home for a coordinator, which has no sandbox.
+	if strings.Contains(cfg, "skill_paths") || strings.Contains(cfg, "~") {
+		t.Errorf("vibe config names a folder outside the session's sandbox:\n%s", cfg)
 	}
 }
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # hosts/vibe-acp, Vibe's launcher, on the config the fixture policy's shape gives it: which account a
-# session starts on, what Vibe is started with, and what --accounts reports. curl and the pinned
+# session starts on, what Vibe is started with (its own home and agents home, the account's
+# instructions and skills when it can read them), and what --accounts reports. curl and the pinned
 # vibe-acp are stubs, so nothing is asked of Mistral: a stub answers with the percentage the test
 # set for the key it was given.
 set -eu
@@ -62,6 +63,8 @@ cat >"$work/bin/vibe-acp" <<'STUB'
 echo "args: $*"
 echo "keys: ${STUDY_KEY:-none} ${PERSONAL_KEY:-none} ${GATEWAY_KEY:-none}"
 [ ! -e "$VIBE_HOME/AGENTS.md" ] || echo "instructions: $(cat "$VIBE_HOME/AGENTS.md")"
+echo "agents home: $([ "${AGENTS_HOME:-}" = "$VIBE_HOME/agents" ] && echo inside || echo outside)"
+[ ! -L "$VIBE_HOME/skills" ] || echo "skills: $(readlink "$VIBE_HOME/skills")"
 cat "$VIBE_HOME/config.toml"
 STUB
 chmod +x "$work/bin/curl" "$work/bin/vibe-acp"
@@ -100,6 +103,8 @@ starts_on study 'the first plan with allowance left is the one a session starts 
 says 'args: --flag' out "Vibe gets the launcher's arguments"
 says 'keys: s-key p-key g-key' out "Vibe gets every account's key, for the models named by account"
 says 'alias = "personal/large"' out "every account's own models stay in the config"
+says 'agents home: inside' out "Vibe's agents home stays inside the session's own home"
+if grep -q '^skills:' "$work/out"; then flunk 'no account skills are linked when it cannot read them'; else pass 'no account skills are linked when it cannot read them'; fi
 if grep -q 's-key' "$work/curl.args"; then flunk 'no key is in an argument of curl'; else pass 'no key is in an argument of curl'; fi
 
 given s-key p-key g-key; uses s-key 100.0; uses p-key 40
@@ -130,8 +135,10 @@ says 'this session: personal' out '--accounts names the account a session would 
 if grep -q '^args:' "$work/out"; then flunk '--accounts starts no Vibe'; else pass '--accounts starts no Vibe'; fi
 
 mkdir "$work/home/.claude" && echo 'the account rules' >"$work/home/.claude/CLAUDE.md"
+mkdir -p "$work/home/.claude/skills/ask" && printf -- '---\nname: ask\n---\n' >"$work/home/.claude/skills/ask/SKILL.md"
 launch
 says 'instructions: the account rules' out "a session that can read the account's instructions gets them"
+says "skills: $work/home/.claude/skills" out "a session that can read the account's skills gets them in its Vibe home"
 
 given - - -
 launch

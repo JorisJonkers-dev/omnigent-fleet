@@ -77,11 +77,19 @@ say "this session: $account"
 
 VIBE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/vibe-home.XXXXXX")
 export VIBE_HOME
+# Vibe also scans AGENTS_HOME/skills. Keep it inside the session's own home, which every sandbox
+# reads: the account's ~/.agents is denied to a worker's sandbox, and Vibe fails a session on a
+# denied path instead of skipping it.
+AGENTS_HOME="$VIBE_HOME/agents"
+export AGENTS_HOME
 awk -v RS= -v from="alias = \"$account/" '{ print $0 "\n" }
   /^\[\[models\]\]/ && (i = index($0, from)) { print substr($0, 1, i - 1) "alias = \"vibe/" substr($0, i + length(from)) "\n" }' \
   "$config" >"$VIBE_HOME/config.toml"
 # A coordinator on Vibe follows the account's own instructions, which a worker's sandbox hides.
 [ ! -r "$HOME/.claude/CLAUDE.md" ] || cp "$HOME/.claude/CLAUDE.md" "$VIBE_HOME/AGENTS.md"
+# The account's skills for a coordinator likewise, through the skills folder Vibe scans in its
+# own home; the generated config names no skill_paths, which fail a session on a denied path.
+[ ! -r "$HOME/.claude/skills" ] || ln -s "$HOME/.claude/skills" "$VIBE_HOME/skills"
 # The real vibe-acp: the first one on PATH that is not a fleet launcher.
 real=''
 IFS=:
