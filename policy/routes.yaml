@@ -62,14 +62,15 @@ routes:
     # Vibe itself, over ACP. Mistral counts a Vibe key that comes through any other program, the
     # gateway included, as API use (owner's test, 2026-12-29), so the plans run on Vibe's own
     # connection. hosts/vibe-acp starts each session on the first account with allowance left, in
-    # this order; the last one is the API allowance, which does go through the gateway.
+    # this order. The last one is the API allowance: the gateway's `vibe/` group sends the same two
+    # keys, which then count as API use, and falls back to the general API keys (`vibe-api/`).
     native:
       endpoint: mistral
       launcher: vibe-acp
       accounts:
         - {id: vibe-study, endpoint: mistral, credential: MISTRAL_STUDY_API_KEY}
         - {id: vibe-personal, endpoint: mistral, credential: MISTRAL_PERSONAL_API_KEY}
-        - {id: vibe-api, endpoint: gateway, credential: LITELLM_OMNIGENT_VIBE_KEY, model_prefix: vibe-api/}
+        - {id: vibe-api, endpoint: gateway, credential: LITELLM_OMNIGENT_VIBE_KEY, model_prefix: vibe/}
       # Mistral's own names, where the gateway's differ.
       model_ids:
         mistral-code: mistral-code-latest

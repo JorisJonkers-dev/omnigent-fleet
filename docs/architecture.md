@@ -71,7 +71,7 @@ The routes and their harnesses follow the owner's rules:
 | Route | Harness | Why there |
 |---|---|---|
 | `claude` | Claude Code | The worker's one Claude, on the personal subscription's sign-in; no API key |
-| `vibe` | Vibe over ACP, straight at Mistral | The Study plan, then the personal one, then, last and through the gateway, the Mistral API allowances. Mistral bills a plan's key as API use when any other program sends it, the gateway included |
+| `vibe` | Vibe over ACP, straight at Mistral | The Study plan, then the personal one, then, last and through the gateway, the API allowance of both keys and of the general Mistral API keys. Mistral bills a plan's key as API use when any other program sends it, the gateway included |
 | `opencode-go`, `opencode-go-free` | OpenCode, through the gateway | The Go plan is served only to OpenCode |
 | `free` | OpenCode, through the gateway | The general free pool, with Zen's free models; public work only, on its own key |
 | `opencode-zen` | OpenCode | Disabled: it needs OpenCode's own sign-in, and the free pool covers it |
