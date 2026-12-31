@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.3.0...v0.4.0) (2026-12-31)
+
+
+### Features
+
+* **vibe:** start on Mistral 5 Flash with its highest thinking level ([#127](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/127)) ([55d7273](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/55d7273e6aebb82b568f8b85525b91ab38f283ff))
+
+
+### Bug Fixes
+
+* **vibe:** start in a sandbox that denies the account's skills ([#129](https://github.com/JorisJonkers-dev/omnigent-fleet/issues/129)) ([5049308](https://github.com/JorisJonkers-dev/omnigent-fleet/commit/5049308037b13c0030091c4a52c92f4fa8966ace))
+
 ## [0.3.0](https://github.com/JorisJonkers-dev/omnigent-fleet/compare/v0.2.0...v0.3.0) (2026-12-29)
 
 
